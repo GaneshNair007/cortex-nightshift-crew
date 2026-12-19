@@ -25,6 +25,23 @@ def _omega_client_installed() -> bool:
         return False
 
 
+def _sanitize_cli_model(model: str) -> Optional[str]:
+    """Validate Omega CLI model spec (e.g. 'ollama:llama3.1:latest')."""
+    cleaned = model.strip()
+    if not cleaned or cleaned.startswith("-"):
+        return None
+    if not all(c.isalnum() or c in "._:/-" for c in cleaned):
+        return None
+    return cleaned
+
+
+def _sanitize_cli_goal(goal: str, max_length: int = 2000) -> str:
+    cleaned = goal.replace("\x00", " ").replace("\r", " ").strip()
+    if cleaned.startswith("-"):
+        cleaned = f"Goal: {cleaned}"
+    return cleaned[:max_length]
+
+
 def _find_tirion_bin() -> Optional[str]:
     found = shutil.which("tirion")
     if found:
@@ -98,8 +115,12 @@ class OmegaNightShiftBridge:
 
         Returns a structured status dict without throwing when Omega is absent.
         """
-        cli_model = os.getenv("OMEGA_CLI_MODEL", "").strip()
-        if not self.is_configured and cli_model:
+        raw_cli_model = os.getenv("OMEGA_CLI_MODEL", "").strip()
+        if not self.is_configured and raw_cli_model:
+            cli_model = _sanitize_cli_model(raw_cli_model)
+            if not cli_model:
+                return {"dispatched": False, "status": "invalid_model_spec", "reason": "OMEGA_CLI_MODEL failed validation."}
+            safe_goal = _sanitize_cli_goal(goal)
             omega_bin = shutil.which("omega")
             if not omega_bin:
                 return {
@@ -115,7 +136,7 @@ class OmegaNightShiftBridge:
                         omega_bin,
                         "agents",
                         "run",
-                        goal,
+                        safe_goal,
                         "--model",
                         cli_model,
                         "--workspace",

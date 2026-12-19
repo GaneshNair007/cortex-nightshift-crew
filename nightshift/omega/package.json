@@ -13,9 +13,9 @@
     "dry-run": "tsx src/nightshift-team.ts --dry-run"
   },
   "dependencies": {
-    "@future-agi/omega-core": "^0.1.0",
-    "@future-agi/omega-memory": "^0.1.0",
-    "@future-agi/omega-sdk": "^0.1.0"
+    "@future-agi/omega-core": "^1.7.0",
+    "@future-agi/omega-memory": "^1.7.0",
+    "@future-agi/omega-sdk": "^1.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

@@ -3,6 +3,7 @@
 A standalone, **WeMakeDevs Night Shift** (Dec 17–23, 2026) autonomous overnight SRE agent crew built with **Future AGI Omega**, **Sonar Tirion**, and **SonarQube Cloud**.
 
 - **Target repository maintained overnight:** [`GaneshNair007/CORTEX-CLOUD-AUTOPILOT-`](https://github.com/GaneshNair007/CORTEX-CLOUD-AUTOPILOT-)
+- **SonarQube Cloud Quality Gate:** [`Passed` — GaneshNair007_cortex-nightshift-crew](https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew) (Automatic Analysis enabled)
 - **Scope:** This repository contains *only* the new Night Shift agent crew created during December 17–23, 2026 (no pre-existing codebase copied in).
 
 ## Architecture
