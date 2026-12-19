@@ -6,6 +6,7 @@ Never invents execution results when the CLI is absent.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -52,9 +53,17 @@ def run_tirion_prompt(
         return {"executed": False, "status": "invalid_prompt", "reason": str(exc)}
 
     work_dir = (cwd or REPO_ROOT).resolve()
+    cmd = [tirion_bin]
+    profile = os.getenv("TIRION_PROVIDER_PROFILE", "").strip()
+    model = os.getenv("TIRION_BASE_MODEL", "").strip()
+    if profile and all(c.isalnum() or c in "._-" for c in profile):
+        cmd.extend(["--build-provider-profile", profile])
+    if model and all(c.isalnum() or c in "._:/-" for c in model):
+        cmd.extend(["--build-base-model", model])
+    cmd.extend(["--prompt", safe_prompt])
     try:
         completed = subprocess.run(
-            [tirion_bin, "--prompt", safe_prompt],
+            cmd,
             cwd=str(work_dir),
             capture_output=True,
             text=True,
