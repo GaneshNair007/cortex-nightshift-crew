@@ -24,13 +24,21 @@ def _sanitize_prompt(prompt: str, max_length: int = 2000) -> str:
     return cleaned[:max_length]
 
 
+def _find_tirion_bin() -> Optional[str]:
+    found = shutil.which("tirion")
+    if found:
+        return found
+    win_default = Path.home() / "AppData" / "Local" / "Programs" / "tirion" / "tirion.exe"
+    return str(win_default) if win_default.exists() else None
+
+
 def run_tirion_prompt(
     prompt: str,
     cwd: Optional[Path] = None,
     timeout_seconds: int = 300,
 ) -> Dict[str, Any]:
     """Invoke headless Tirion CLI for a bounded maintenance/remediation task."""
-    tirion_bin = shutil.which("tirion")
+    tirion_bin = _find_tirion_bin()
     if not tirion_bin:
         return {
             "executed": False,

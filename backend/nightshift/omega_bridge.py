@@ -25,24 +25,42 @@ def _omega_client_installed() -> bool:
         return False
 
 
+def _find_tirion_bin() -> Optional[str]:
+    found = shutil.which("tirion")
+    if found:
+        return found
+    win_default = Path.home() / "AppData" / "Local" / "Programs" / "tirion" / "tirion.exe"
+    return str(win_default) if win_default.exists() else None
+
+
 def get_integration_status() -> Dict[str, Any]:
     """Return safe, secret-free readiness status for Night Shift components."""
     omega_url = os.getenv("OMEGA_SERVER_URL", "").strip()
     omega_token_set = bool(os.getenv("OMEGA_BEARER_TOKEN", "").strip())
+    omega_cli_model = os.getenv("OMEGA_CLI_MODEL", "").strip()
+    omega_cli_available = shutil.which("omega") is not None
     sonar_host = os.getenv("SONAR_HOST_URL", "https://sonarcloud.io").strip()
     sonar_token_set = bool(os.getenv("SONAR_TOKEN", "").strip())
+
+    if _omega_client_installed() and omega_url and omega_token_set:
+        omega_mode = "connected_server"
+    elif omega_cli_available and omega_cli_model:
+        omega_mode = "connected_local_cli"
+    else:
+        omega_mode = "standby"
 
     return {
         "omega": {
             "sdk_installed": _omega_client_installed(),
             "server_url_configured": bool(omega_url),
             "bearer_token_configured": omega_token_set,
-            "cli_available": shutil.which("omega") is not None,
+            "cli_model": omega_cli_model or None,
+            "cli_available": omega_cli_available,
             "team_definition_present": (REPO_ROOT / "nightshift" / "omega" / "src" / "nightshift-team.ts").exists(),
-            "mode": "connected" if (_omega_client_installed() and omega_url and omega_token_set) else "standby",
+            "mode": omega_mode,
         },
         "tirion": {
-            "cli_available": shutil.which("tirion") is not None,
+            "cli_available": _find_tirion_bin() is not None,
             "rules_present": (REPO_ROOT / "nightshift" / "tirion" / "rules.md").exists(),
             "script_present": (REPO_ROOT / "nightshift" / "tirion" / "run_nightshift_tirion.ps1").exists(),
         },
