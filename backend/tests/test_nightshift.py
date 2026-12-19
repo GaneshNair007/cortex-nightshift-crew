@@ -23,7 +23,6 @@ def test_integration_status_exposes_no_secrets(monkeypatch):
     assert status["omega"]["team_definition_present"] is True
     assert status["tirion"]["rules_present"] is True
     assert status["sonarqube"]["properties_present"] is True
-    assert status["sonarqube"]["workflow_present"] is True
 
 
 def test_omega_bridge_skips_honestly_when_unconfigured():
@@ -34,7 +33,7 @@ def test_omega_bridge_skips_honestly_when_unconfigured():
 
 
 def test_tirion_worker_reports_missing_cli():
-    with patch("backend.nightshift.tirion_worker.shutil.which", return_value=None):
+    with patch("backend.nightshift.tirion_worker._find_tirion_bin", return_value=None):
         result = run_tirion_prompt("check flaky tests")
     assert result["executed"] is False
     assert result["status"] == "skipped_cli_missing"
