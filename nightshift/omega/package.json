@@ -1,0 +1,25 @@
+{
+  "name": "@cortex/nightshift-omega",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Future AGI Omega multi-agent Night Shift SRE team for CORTEX Cloud Autopilot",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/nightshift-team.ts",
+    "dry-run": "tsx src/nightshift-team.ts --dry-run"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^0.1.0",
+    "@future-agi/omega-memory": "^0.1.0",
+    "@future-agi/omega-sdk": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "tsx": "^4.23.9",
+    "typescript": "~5.8.2"
+  }
+}
