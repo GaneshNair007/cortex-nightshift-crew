@@ -1,9 +1,14 @@
 import {readFileSync} from 'node:fs'
-import {join} from 'node:path'
+import {resolve,sep} from 'node:path'
 import assert from 'node:assert/strict'
 const root=process.argv[2]
 if(!root)throw Error('Pass a shift evidence directory')
-const read=p=>readFileSync(join(root,p),'utf8')
+assert(/^runs\/[a-zA-Z0-9_-]+$/.test(root),'Expected runs/NAME')
+const read=p=>{
+ const path=resolve(root,p)
+ if(!path.startsWith(resolve('runs')+sep)) throw Error('Outside runs directory')
+ return readFileSync(path,'utf8')
+}
 const rows=p=>read(p).trim().split('\n').map(x=>JSON.parse(x))
 const log=rows('shift.jsonl')
 const start=log.shift(),end=log.pop()
