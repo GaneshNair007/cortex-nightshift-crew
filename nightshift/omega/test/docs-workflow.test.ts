@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { pullThePlug, runDocs, seedFixture, tickDocs } from "../src/docs-workflow.ts";
+import { pullThePlug, runDocs, seedFixture, tickDocs, verifyReport } from "../src/docs-workflow.ts";
 
 function temporaryDirectory(): string {
   return mkdtempSync(join(tmpdir(), "cortex-docs-test-"));
@@ -68,4 +68,11 @@ test("Omega hands detected documentation drift to the configured worker", async 
     assert.match(readFileSync(join(source, "README.md"), "utf8"), /old-command/);
     assert.match(readFileSync(join(state, "events.jsonl"), "utf8"), /tirion.completed/);
   } finally { cleanup(dir); }
+});
+
+test("writer reports must include the actual comparison findings", () => {
+  const summary = "Unknown documented scripts: old-command";
+  assert.equal(verifyReport(summary, "There is no comparison to summarize."), false);
+  assert.equal(verifyReport(summary, "Unknown documented script: old-command."), true);
+  assert.equal(verifyReport("All documented scripts exist.", "All documented scripts exist."), true);
 });
