@@ -9,10 +9,14 @@ import {
   EffectsLedger,
   EVENT_LEDGER_GENESIS_HASH,
   EventLedger,
+  appendEffectLogFile,
+  appendEventLogFile,
   computeEffectEntryHash,
   computeEffectMetadataHash,
   computeEventEntryHash,
   computeEventPayloadHash,
+  parseEffectsLogContent,
+  parseEventLogContent,
   runVerifyLogCli,
   verifyEffectEntries,
   verifyEffectsLog,
@@ -317,6 +321,144 @@ describe("EventLedger & EffectsLedger", () => {
       ok: true,
       length: 1,
       headHash: e0.hash
+    });
+
+    // Pretty-printed multi-line { "entries": [...] } for events and effects
+    const prettyWrappedEvents = join(dir, "pretty-wrapped-events.json");
+    writeFileSync(prettyWrappedEvents, JSON.stringify({ entries: [e0] }, null, 2), "utf8");
+    expect(parseEventLogContent(readFileSync(prettyWrappedEvents, "utf8"))).toEqual([e0]);
+    expect(await verifyEventLog(prettyWrappedEvents)).toEqual({
+      ok: true,
+      length: 1,
+      headHash: e0.hash
+    });
+
+    const efMem = new EffectsLedger();
+    const ef0 = await efMem.append({
+      timestamp: "2026-12-20T09:05:01.000Z",
+      eventHash: e0.hash,
+      effectType: "report_emit",
+      target: "MORNING_REPORT.md",
+      policyVerdict: "allow",
+      idempotencyKey: "pretty-idem-1",
+      rollbackStatus: "not_needed"
+    });
+    const prettyWrappedEffects = join(dir, "pretty-wrapped-effects.json");
+    writeFileSync(prettyWrappedEffects, JSON.stringify({ entries: [ef0] }, null, 2), "utf8");
+    expect(parseEffectsLogContent(readFileSync(prettyWrappedEffects, "utf8"))).toEqual([ef0]);
+    expect(await verifyEffectsLog(prettyWrappedEffects, prettyWrappedEvents)).toEqual({
+      ok: true,
+      length: 1,
+      headHash: ef0.hash
+    });
+  });
+
+  it("appends cleanly to JSON-array, wrapped-object, and no-trailing-newline logs without corruption", async () => {
+    const dir = makeTempDir();
+    const evMem = new EventLedger();
+    const e0 = await evMem.append({
+      timestamp: "2026-12-20T09:06:00.000Z",
+      eventType: "seed",
+      actor: "runner",
+      payload: { n: 0 }
+    });
+
+    // 1) JSON array events + effects
+    const arrayEventsPath = join(dir, "events-array.json");
+    writeFileSync(arrayEventsPath, JSON.stringify([e0], null, 2), "utf8");
+    const e1 = await appendEventLogFile(arrayEventsPath, {
+      timestamp: "2026-12-20T09:06:01.000Z",
+      eventType: "step",
+      actor: "runner",
+      payload: { n: 1 }
+    });
+    expect(e1.seq).toBe(1);
+    expect(e1.prevHash).toBe(e0.hash);
+    expect(JSON.parse(readFileSync(arrayEventsPath, "utf8"))).toEqual([e0, e1]);
+    expect(await verifyEventLog(arrayEventsPath)).toEqual({
+      ok: true,
+      length: 2,
+      headHash: e1.hash
+    });
+
+    // 2) Wrapped { entries: [...] } events + effects
+    const wrappedEventsPath = join(dir, "events-wrapped.json");
+    writeFileSync(wrappedEventsPath, JSON.stringify({ entries: [e0] }, null, 2), "utf8");
+    const ew1 = await appendEventLogFile(wrappedEventsPath, {
+      timestamp: "2026-12-20T09:06:02.000Z",
+      eventType: "wrapped-next",
+      actor: "runner",
+      payload: { n: 2 }
+    });
+    expect(JSON.parse(readFileSync(wrappedEventsPath, "utf8"))).toEqual({ entries: [e0, ew1] });
+    expect(await verifyEventLog(wrappedEventsPath)).toEqual({
+      ok: true,
+      length: 2,
+      headHash: ew1.hash
+    });
+
+    const efMem = new EffectsLedger();
+    const ef0 = await efMem.append({
+      timestamp: "2026-12-20T09:06:03.000Z",
+      eventHash: e0.hash,
+      effectType: "file_write",
+      target: "out.txt",
+      policyVerdict: "allow",
+      idempotencyKey: "arr-idem-0",
+      rollbackStatus: "not_needed"
+    });
+
+    const arrayEffectsPath = join(dir, "effects-array.json");
+    writeFileSync(arrayEffectsPath, JSON.stringify([ef0]), "utf8");
+    const ef1 = await appendEffectLogFile(arrayEffectsPath, {
+      timestamp: "2026-12-20T09:06:04.000Z",
+      eventHash: e1.hash,
+      effectType: "file_write",
+      target: "out2.txt",
+      policyVerdict: "allow",
+      idempotencyKey: "arr-idem-1",
+      rollbackStatus: "not_needed"
+    });
+    expect(JSON.parse(readFileSync(arrayEffectsPath, "utf8"))).toEqual([ef0, ef1]);
+    expect(await verifyEffectsLog(arrayEffectsPath, arrayEventsPath)).toEqual({
+      ok: true,
+      length: 2,
+      headHash: ef1.hash
+    });
+
+    const wrappedEffectsPath = join(dir, "effects-wrapped.json");
+    writeFileSync(wrappedEffectsPath, JSON.stringify({ entries: [ef0] }, null, 2), "utf8");
+    const efw1 = await appendEffectLogFile(wrappedEffectsPath, {
+      timestamp: "2026-12-20T09:06:05.000Z",
+      eventHash: ew1.hash,
+      effectType: "file_write",
+      target: "out3.txt",
+      policyVerdict: "allow",
+      idempotencyKey: "wrap-idem-1",
+      rollbackStatus: "not_needed"
+    });
+    expect(JSON.parse(readFileSync(wrappedEffectsPath, "utf8"))).toEqual({
+      entries: [ef0, efw1]
+    });
+    expect(await verifyEffectsLog(wrappedEffectsPath, wrappedEventsPath)).toEqual({
+      ok: true,
+      length: 2,
+      headHash: efw1.hash
+    });
+
+    // 3) JSONL without trailing newline
+    const noNewlineJsonl = join(dir, "no-newline.jsonl");
+    writeFileSync(noNewlineJsonl, JSON.stringify(e0), "utf8");
+    const eNoNl1 = await appendEventLogFile(noNewlineJsonl, {
+      timestamp: "2026-12-20T09:06:06.000Z",
+      eventType: "after-no-nl",
+      actor: "runner",
+      payload: { ok: true }
+    });
+    expect(await verifyEventLog(noNewlineJsonl)).toEqual({
+      ok: true,
+      length: 2,
+      headHash: eNoNl1.hash
     });
   });
 

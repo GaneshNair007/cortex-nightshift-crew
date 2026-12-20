@@ -172,8 +172,38 @@ export function createDryRunPlannerProvider(): ModelProvider {
   ]);
 }
 
+const KNOWN_OMEGA_MODEL_VENDORS: ReadonlySet<string> = new Set([
+  "openai",
+  "anthropic",
+  "azure",
+  "google",
+  "gemini",
+  "groq",
+  "openrouter",
+  "xai",
+  "grok",
+  "deepseek",
+  "mistral",
+  "bedrock",
+  "cohere",
+  "ollama",
+  "sap-ai-core",
+  "vertex",
+  "vertex-anthropic",
+  "watsonx"
+]);
+
+function parsePositiveTimeoutMs(raw: string | undefined, fallback: number): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export function createDryRunWorkerProvider(snapshot: unknown): ModelProvider {
-  const evidence = JSON.stringify(snapshot).slice(0, 400);
+  const evidence = (JSON.stringify(snapshot) ?? "null").slice(0, 400);
   return {
     id: "cortex-dry-run-worker",
     supports: ["text"],
@@ -200,20 +230,26 @@ export function createLiveProviderFromEnv(
     return undefined;
   }
 
-  env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS ??= "180000";
-  const timeoutMs = Number(env.OMEGA_MODEL_TIMEOUT_MS ?? 300_000);
+  const timeoutMs = parsePositiveTimeoutMs(env.OMEGA_MODEL_TIMEOUT_MS, 300_000);
+  const firstByteTimeoutMs = parsePositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS, 180_000);
+  const providerEnv: NodeJS.ProcessEnv = {
+    ...env,
+    OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS: String(firstByteTimeoutMs),
+    ...(env.OLLAMA_BASE_URL && !env.OLLAMA_HOST ? { OLLAMA_HOST: env.OLLAMA_BASE_URL } : {})
+  };
 
-  if (modelSpec && modelSpec.includes(":")) {
-    if (env.OLLAMA_BASE_URL && !env.OLLAMA_HOST) {
-      env.OLLAMA_HOST = env.OLLAMA_BASE_URL;
-    }
+  const colonIdx = modelSpec ? modelSpec.indexOf(":") : -1;
+  const vendor = colonIdx > 0 ? modelSpec!.slice(0, colonIdx).toLowerCase() : "";
+
+  if (modelSpec && colonIdx > 0 && KNOWN_OMEGA_MODEL_VENDORS.has(vendor)) {
     return createProviderFromModel(modelSpec, {
+      env: providerEnv,
       timeoutMs,
       totalTimeoutMs: timeoutMs
     });
   }
 
-  const model = bareOllamaModel || modelSpec || "";
+  const model = modelSpec || bareOllamaModel || "";
   const baseUrl =
     env.OLLAMA_BASE_URL?.trim() || env.OLLAMA_HOST?.trim() || OLLAMA_DEFAULT_BASE_URL;
   return createOllamaChatProvider({

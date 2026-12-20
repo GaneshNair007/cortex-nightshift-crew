@@ -132,6 +132,26 @@ describe("runCortexNightShift", () => {
     assert.ok(events.length > 0);
   });
 
+  it("createDryRunWorkerProvider handles undefined snapshot without throwing TypeError", async () => {
+    const provider = createDryRunWorkerProvider(undefined);
+    const reply = await provider.generate({
+      agent: {
+        id: "triage",
+        name: "Triage",
+        instructions: "Summarize.",
+        model: provider.id
+      },
+      messages: [{ role: "user", content: "status?" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    assert.equal(typeof reply.content, "string");
+    const content = reply.content as string;
+    assert.match(content, /EVIDENCE readyz\/SLO\/policy snapshot: null/);
+    const verified = await verifyNightShiftArtifact({ artifact: content });
+    assert.equal(verified.ok, true);
+  });
+
   it("fails verification when worker produces artifact without evidence", async () => {
     const dir = makeTempDir();
     const prevCwd = process.cwd();
@@ -206,16 +226,47 @@ describe("createLiveProviderFromEnv & CLI", () => {
   it("resolves live providers from env and completes a mock Ollama /api/chat round-trip", async () => {
     assert.equal(createLiveProviderFromEnv({}), undefined);
 
-    const envBare: NodeJS.ProcessEnv = { OLLAMA_MODEL: "llama3.1:latest" };
+    const envBare = Object.freeze({ OLLAMA_MODEL: "llama3.1:latest" }) as NodeJS.ProcessEnv;
     const bareProvider = createLiveProviderFromEnv(envBare);
     assert.ok(bareProvider);
     assert.equal(bareProvider.id, "ollama/llama3.1:latest");
-    assert.equal(envBare.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS, "180000");
+    assert.equal("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS" in envBare, false);
 
-    const envSpec: NodeJS.ProcessEnv = { OMEGA_LIVE_MODEL: "ollama:llama3.1:latest" };
+    const envLiveColon = Object.freeze({
+      OMEGA_LIVE_MODEL: "llama3.1:latest",
+      OLLAMA_BASE_URL: "http://127.0.0.1:11434",
+      OMEGA_MODEL_TIMEOUT_MS: "",
+      OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS: "not-a-number"
+    }) as NodeJS.ProcessEnv;
+    const liveColonProvider = createLiveProviderFromEnv(envLiveColon);
+    assert.ok(liveColonProvider);
+    assert.equal(liveColonProvider.id, "ollama/llama3.1:latest");
+    assert.equal("OLLAMA_HOST" in envLiveColon, false);
+
+    const envCliColon = Object.freeze({
+      OMEGA_CLI_MODEL: "llama3.1:latest",
+      OMEGA_MODEL_TIMEOUT_MS: "NaN"
+    }) as NodeJS.ProcessEnv;
+    const cliColonProvider = createLiveProviderFromEnv(envCliColon);
+    assert.ok(cliColonProvider);
+    assert.equal(cliColonProvider.id, "ollama/llama3.1:latest");
+
+    const envSpec = Object.freeze({
+      OMEGA_LIVE_MODEL: "ollama:llama3.1:latest",
+      OLLAMA_BASE_URL: "http://127.0.0.1:11434"
+    }) as NodeJS.ProcessEnv;
     const specProvider = createLiveProviderFromEnv(envSpec);
     assert.ok(specProvider);
     assert.equal(specProvider.id, "ollama:llama3.1:latest");
+    assert.equal("OLLAMA_HOST" in envSpec, false);
+
+    const envKnownVendor = Object.freeze({
+      OMEGA_LIVE_MODEL: "openai:gpt-4o-mini",
+      OPENAI_API_KEY: "test-placeholder-only"
+    }) as NodeJS.ProcessEnv;
+    const knownVendorProvider = createLiveProviderFromEnv(envKnownVendor);
+    assert.ok(knownVendorProvider);
+    assert.equal(knownVendorProvider.id, "openai:gpt-4o-mini");
 
     const server = createServer((req, res) => {
       if (req.url === "/api/chat" && req.method === "POST") {

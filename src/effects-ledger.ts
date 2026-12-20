@@ -1,8 +1,12 @@
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { hashCanonical, OMEGA_MEMORY_EVENT_GENESIS_HASH } from "@future-agi/omega-core";
-import { isNonEmptyString, isSha256Hex, parseEventLogContent } from "./event-ledger.js";
+import {
+  isNonEmptyString,
+  isSha256Hex,
+  parseEventLogContent,
+  persistAppendedLogEntry
+} from "./event-ledger.js";
 
 export const EFFECTS_LEDGER_GENESIS_HASH = OMEGA_MEMORY_EVENT_GENESIS_HASH;
 
@@ -286,9 +290,11 @@ export async function appendEffectLogFile(
   const genesisHash =
     options.genesisHash === undefined ? EFFECTS_LEDGER_GENESIS_HASH : options.genesisHash;
 
+  let existingRaw: string | undefined;
   let existing: EffectLedgerEntry[] = [];
   if (existsSync(filePath)) {
-    const parsed = await readEffectsLogFile(filePath);
+    existingRaw = await readFile(filePath, "utf8");
+    const parsed = parseEffectsLogContent(existingRaw);
     if (parsed.length > 0) {
       const verification = verifyEffectEntries(parsed, {
         genesisHash,
@@ -312,8 +318,7 @@ export async function appendEffectLogFile(
     existing.length > 0 ? existing[existing.length - 1] : undefined,
     genesisHash
   );
-  await mkdir(dirname(filePath), { recursive: true });
-  await appendFile(filePath, `${JSON.stringify(nextEntry)}\n`, "utf8");
+  await persistAppendedLogEntry(filePath, nextEntry, existingRaw);
   return nextEntry;
 }
 

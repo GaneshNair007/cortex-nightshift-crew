@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { hashCanonical, OMEGA_MEMORY_EVENT_GENESIS_HASH } from "@future-agi/omega-core";
 
@@ -212,17 +213,21 @@ export function parseEventLogContent(raw: string): unknown[] {
     return parsed;
   }
 
-  if (trimmed.startsWith("{") && !trimmed.includes("\n")) {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "entries" in parsed &&
-      Array.isArray((parsed as { entries: unknown }).entries)
-    ) {
-      return (parsed as { entries: unknown[] }).entries;
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "entries" in parsed &&
+        Array.isArray((parsed as { entries: unknown }).entries)
+      ) {
+        return (parsed as { entries: unknown[] }).entries;
+      }
+      return [parsed];
+    } catch {
+      // Multi-line JSONL starts with "{"; fall back to line-by-line parsing below.
     }
-    return [parsed];
   }
 
   const lines = trimmed
@@ -230,6 +235,68 @@ export function parseEventLogContent(raw: string): unknown[] {
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   return lines.map((line) => JSON.parse(line) as unknown);
+}
+
+async function atomicWriteTextFile(filePath: string, content: string): Promise<void> {
+  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(tempPath, content, "utf8");
+  try {
+    await rename(tempPath, filePath);
+  } catch (err) {
+    await rm(tempPath, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+export async function persistAppendedLogEntry<T>(
+  filePath: string,
+  nextEntry: T,
+  existingRaw?: string
+): Promise<void> {
+  await mkdir(dirname(filePath), { recursive: true });
+  const trimmed = existingRaw?.trim() ?? "";
+
+  if (!trimmed) {
+    await atomicWriteTextFile(filePath, `${JSON.stringify(nextEntry)}\n`);
+    return;
+  }
+
+  if (trimmed.startsWith("[")) {
+    const parsed = JSON.parse(trimmed) as unknown[];
+    await atomicWriteTextFile(filePath, `${JSON.stringify([...parsed, nextEntry], null, 2)}\n`);
+    return;
+  }
+
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "entries" in parsed &&
+        Array.isArray((parsed as { entries: unknown }).entries)
+      ) {
+        const wrapper = parsed as Record<string, unknown> & { entries: unknown[] };
+        await atomicWriteTextFile(
+          filePath,
+          `${JSON.stringify({ ...wrapper, entries: [...wrapper.entries, nextEntry] }, null, 2)}\n`
+        );
+        return;
+      }
+      if (trimmed.includes("\n")) {
+        await atomicWriteTextFile(
+          filePath,
+          `${JSON.stringify(parsed)}\n${JSON.stringify(nextEntry)}\n`
+        );
+        return;
+      }
+    } catch {
+      // Multi-line JSONL falls through to line append below.
+    }
+  }
+
+  const prefix = existingRaw && !existingRaw.endsWith("\n") ? "\n" : "";
+  await appendFile(filePath, `${prefix}${JSON.stringify(nextEntry)}\n`, "utf8");
 }
 
 export async function readEventLogFile(filePath: string): Promise<unknown[]> {
@@ -245,9 +312,11 @@ export async function appendEventLogFile(
   const genesisHash =
     options.genesisHash === undefined ? EVENT_LEDGER_GENESIS_HASH : options.genesisHash;
 
+  let existingRaw: string | undefined;
   let existing: LedgerEventEntry[] = [];
   if (existsSync(filePath)) {
-    const parsed = await readEventLogFile(filePath);
+    existingRaw = await readFile(filePath, "utf8");
+    const parsed = parseEventLogContent(existingRaw);
     if (parsed.length > 0) {
       const verification = verifyEventEntries(parsed, { genesisHash });
       if (!verification.ok) {
@@ -264,8 +333,7 @@ export async function appendEventLogFile(
     existing.length > 0 ? existing[existing.length - 1] : undefined,
     genesisHash
   );
-  await mkdir(dirname(filePath), { recursive: true });
-  await appendFile(filePath, `${JSON.stringify(nextEntry)}\n`, "utf8");
+  await persistAppendedLogEntry(filePath, nextEntry, existingRaw);
   return nextEntry;
 }
 
