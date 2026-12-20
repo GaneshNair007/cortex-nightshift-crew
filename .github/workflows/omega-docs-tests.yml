@@ -1,0 +1,27 @@
+name: Omega documentation workflow tests
+
+on:
+  pull_request:
+    paths:
+      - "nightshift/omega/**"
+      - ".github/workflows/omega-docs-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "nightshift/omega/**"
+      - ".github/workflows/omega-docs-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nightshift/omega
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+      - run: npm ci
+      - run: npx tsc --project tsconfig.docs.json
+      - run: node --import tsx --test test/docs-workflow.test.ts
