@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { pullThePlug, seedFixture, tickDocs } from "../src/docs-workflow.ts";
+import { pullThePlug, runDocs, seedFixture, tickDocs } from "../src/docs-workflow.ts";
 
 function temporaryDirectory(): string {
   return mkdtempSync(join(tmpdir(), "cortex-docs-test-"));
@@ -50,5 +50,22 @@ test("a demo never overwrites an existing directory", async () => {
   try {
     seedFixture(dir);
     await assert.rejects(pullThePlug(dir), /must be empty/);
+  } finally { cleanup(dir); }
+});
+
+test("Omega hands detected documentation drift to the configured worker", async () => {
+  const dir = temporaryDirectory();
+  try {
+    const source = join(dir, "source");
+    const state = join(dir, "state");
+    seedFixture(source);
+    const script = 'require("node:fs").writeFileSync("README.md", "Run npm run test.\\n")';
+    const result = await runDocs(state, { sourceDir: source, worker: {
+      executable: process.execPath, profile: "test", model: "fixture", prefixArgs: ["-e", script, "--"]
+    } });
+    assert.equal(result.status, "succeeded");
+    assert.match(readFileSync(join(state, "tirion-proposal", "README.proposed.md"), "utf8"), /npm run test/);
+    assert.match(readFileSync(join(source, "README.md"), "utf8"), /old-command/);
+    assert.match(readFileSync(join(state, "events.jsonl"), "utf8"), /tirion.completed/);
   } finally { cleanup(dir); }
 });
