@@ -1,0 +1,15 @@
+{
+    "runtime":  "@future-agi/omega-core@1.7.0",
+    "model":  "ollama:llama3.1:latest",
+    "scope":  "isolated fixture with live local model",
+    "status":  "succeeded",
+    "report":  {
+                   "startedAt":  "2026-12-20T11:07:06.002Z",
+                   "endedAt":  "2026-12-20T11:07:15.951Z",
+                   "runId":  "run_4abcd7c5-e5a4-4f96-9da5-6cacf947b684",
+                   "traceId":  "trace_d3ee32d8-3648-40df-843c-14e75580ea44",
+                   "content":  "Unknown documented scripts: old-command"
+               },
+    "verification":  "succeeded",
+    "earlierUnverifiedReport":  "There is no comparison to summarize."
+}
