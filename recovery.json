@@ -1,0 +1,22 @@
+{
+  "at": "2026-12-20T11:23:31.709Z",
+  "stopped": {
+    "code": null,
+    "signal": "SIGKILL"
+  },
+  "checkpoint": {
+    "phase": "after_superstep",
+    "superstep": 1
+  },
+  "status": "succeeded",
+  "output": {
+    "unknown": [
+      "old-command"
+    ],
+    "summary": "Unknown documented scripts: old-command"
+  },
+  "counts": {
+    "collect.completed": 1,
+    "compare.completed": 1
+  }
+}

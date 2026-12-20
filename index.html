@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cortex / Shift desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1116;color:#e6eef0;font:15px/1.55 system-ui,sans-serif}main{width:min(1120px,92%);margin:auto}header,nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{height:82px;border-bottom:1px solid #283238}strong{letter-spacing:.12em}i{color:#87e8cb;font-style:normal}small,code,button,label,select,.tag{font:13px/1.5 ui-monospace,Consolas,monospace}small,.muted,footer{color:#a2b3bf}h1{font-size:clamp(34px,5vw,60px);letter-spacing:-.05em;margin:3px 0;font-weight:550}h2{font-size:20px;letter-spacing:-.03em;margin:0 0 12px}nav{padding:40px 0 26px}article,aside{background:#111b22;border:1px solid #28363f;border-radius:14px;padding:24px;min-width:0}section{display:grid;grid-template-columns:1.7fr 1fr;gap:16px;margin:16px 0}button,label,select{cursor:pointer;border-radius:7px;border:1px solid #40525a;background:#18252e;color:inherit;padding:10px 14px}button:hover,label:hover,select:hover{border-color:#87e8cb}label{background:#96eed2;color:#0c241c}input{max-width:100%}b{font-weight:550}#alert{color:#ffc481}.bar{height:7px;background:#2b3943;border-radius:4px;overflow:hidden;margin:22px 0 10px}#fill{height:100%;background:#86e3c8}#list>div,.entry{display:flex;align-items:center;justify-content:space-between;gap:15px;border-top:1px solid #27343d;padding:13px 0;overflow-wrap:anywhere}.bad{color:#ffbb7a}.good{color:#8ee8d0}code{overflow-wrap:anywhere}details{margin-top:18px}summary{cursor:pointer}footer{padding:22px 0 48px}a{color:#90e6cf}#error{color:#ffc481}#log{max-height:300px;overflow:auto}#focus{font:24px/1.45 Consolas,monospace;margin:18px 0;overflow-wrap:anywhere}#wave{display:flex;gap:3px;align-items:end;margin-top:20px;height:40px}#wave span{flex:1;background:#70d7bd;border-radius:2px;max-width:16px}#wave .fail{background:#ef9b62}button:focus-visible,label:focus-within{outline:3px solid white}@media(max-width:740px){section{grid-template-columns:1fr}article,aside{padding:17px}header{height:auto;padding:18px 0}.entry{flex-wrap:wrap}}
+</style><main><header><strong><i>◒</i> CORTEX &nbsp; <small>/ NIGHT SHIFT</small></strong><a href="https://github.com/GaneshNair007/cortex-nightshift-crew/pull/3">Source &amp; checks ↗</a></header>
+<nav><div><small id="source"></small><h1>Shift desk</h1><div class="muted" id="stamp"></div></div><div class="row"><button id="save">Export report ↓</button><label>Open shift.jsonl<input type="file" id="open" style="width:1px;opacity:0"></label></div></nav>
+<div id="error" role="alert"></div>
+<article><div class="row"><h2 id="elapsed">Shift duration</h2><small id="state"></small></div><div class="bar"><div id="fill"></div></div><div class="row"><small id="totals"></small><small id="model"></small></div><div id="wave" aria-label="Audit history"></div></article>
+<section><article><div class="row"><h2>Documented commands</h2><select id="filter" aria-label="Filter scripts"><option>All scripts</option><option>Missing only</option></select></div><div id="list"></div></article>
+<aside><small id="alert">REVIEW QUEUE</small><div id="focus"></div><div id="action"></div><details><summary>Available scripts</summary><p id="scripts"></p></details></aside></section>
+<section><article><h2>Execution history</h2><div id="log"></div></article><aside><h2>Recovery test</h2><small>ISOLATED FIXTURE · 20 DEC 2026</small><p>Stopped with SIGKILL after superstep 1. Omega resumed from disk.</p><div class="entry">Collection <i>1 completion</i></div><div class="entry">Comparison <i>1 completion</i></div><a href="data:application/json;charset=utf-8,%7B%0A%20%20%22at%22%3A%20%222026-12-20T11%3A23%3A31.709Z%22%2C%0A%20%20%22stopped%22%3A%20%7B%0A%20%20%20%20%22code%22%3A%20null%2C%0A%20%20%20%20%22signal%22%3A%20%22SIGKILL%22%0A%20%20%7D%2C%0A%20%20%22checkpoint%22%3A%20%7B%0A%20%20%20%20%22phase%22%3A%20%22after_superstep%22%2C%0A%20%20%20%20%22superstep%22%3A%201%0A%20%20%7D%2C%0A%20%20%22status%22%3A%20%22succeeded%22%2C%0A%20%20%22output%22%3A%20%7B%0A%20%20%20%20%22unknown%22%3A%20%5B%0A%20%20%20%20%20%20%22old-command%22%0A%20%20%20%20%5D%2C%0A%20%20%20%20%22summary%22%3A%20%22Unknown%20documented%20scripts%3A%20old-command%22%0A%20%20%7D%2C%0A%20%20%22counts%22%3A%20%7B%0A%20%20%20%20%22collect.completed%22%3A%201%2C%0A%20%20%20%20%22compare.completed%22%3A%201%0A%20%20%7D%0A%7D" download="recovery.json">Download evidence ↓</a></aside></section>
+<footer>Read-only snapshots · Files stay in your browser.<div class="row"><button id="reset">Original audit</button><button id="after">Check patched copy</button></div></footer></main>
+<script>
+const sample=[{"at":"2026-12-20T11:25:52.949Z","kind":"start","interval":300000,"duration":22500000,"model":"scripted","tirion":false},{"at":"2026-12-20T11:25:53.242Z","kind":"audit","slot":"slot-1797765900000","workflowRunId":"workflow_run_a270f7a1-2ed6-415f-bc46-e92095480ee0","documented":["build","build:static","dev","lint","lint:console","test:e2e"],"scripts":["build","build:static","clean","dev","lint","preview","start","test","test:e2e"],"unknown":["lint:console"],"locations":[{"name":"lint:console","line":54}],"checkpoints":7}]
+const $=id=>document.getElementById(id)
+const put=(id,value)=>$(id).textContent=value
+let current
+function render(rows,title){
+ const first=rows[0],last=rows.at(-1),audits=rows.filter(r=>r.kind==='audit'),latest=audits.at(-1)
+ const names=a=>Array.isArray(a)&&a.every(x=>typeof x==='string')
+ if(first?.kind!=='start'||!latest||!rows.every((r,i)=>Number.isFinite(Date.parse(r.at))&&(!i||Date.parse(r.at)>=Date.parse(rows[i-1].at)))||!audits.every(r=>names(r.documented)&&names(r.scripts)&&names(r.unknown)&&Array.isArray(r.locations)&&r.locations.every(l=>l&&Number.isInteger(l.line))))throw Error('Expected a timestamped Omega shift with at least one completed audit.')
+ current=latest
+ const mins=Math.floor((Date.parse(last.at)-Date.parse(first.at))/60000)
+ const errors=rows.filter(r=>r.kind==='error').length
+ const gap=rows.some((r,i)=>i&&Date.parse(r.at)-Date.parse(rows[i-1].at)>first.interval*1.5)
+ put('source',title);put('stamp','Last event · '+new Date(last.at).toLocaleString())
+ put('elapsed',Math.floor(mins/60)+'h '+mins%60+'m recorded / 6h target')
+ put('state',(last.kind==='end'?'ENDED':'PARTIAL LOG')+(gap?' · GAP DETECTED':''))
+ $('fill').style.width=Math.min(100,mins/3.6)+'%'
+ put('totals',audits.length+' audits · '+errors+' errors · '+latest.checkpoints+' checkpoints in latest audit')
+ put('model','Writer '+first.model+' · Tirion '+(first.tirion?'enabled':'off'))
+ put('focus',latest.unknown.length?latest.unknown.map(x=>'npm run '+x).join(', '):'No missing scripts')
+ put('action',latest.unknown.length?'README.md '+latest.locations.map(l=>'L'+l.line).join(', ')+'. '+(title.startsWith('CLOUD')?'The lint script already uses tsconfig.console.json. Remove the duplicate lint:console instruction, then run npm run lint.':'Check package.json for a replacement before editing the README.'):'All detected commands have a matching package script.')
+ put('scripts',latest.scripts.join(' · '))
+ $('log').replaceChildren();$('wave').replaceChildren()
+ for(const row of rows.filter(r=>['error','audit'].includes(r.kind)).slice(-100)){
+  const bar=document.createElement('span');bar.style.height=row.kind==='error'?'20%':row.unknown.length?'60%':'100%';bar.title=row.at
+  if(row.kind==='error')bar.className='fail'
+  $('wave').append(bar)
+  const entry=document.createElement('details'),s=document.createElement('summary'),c=document.createElement('code')
+  s.textContent=new Date(row.at).toLocaleTimeString()+' · '+(row.kind==='audit'?row.unknown.length+' missing · '+row.checkpoints+' checkpoints':'Audit error')
+  c.textContent=row.workflowRunId||row.reason;entry.append(s,c);$('log').prepend(entry)
+ }
+ list();put('error','')
+ $('save').onclick=()=>{
+  const blob=new Blob([title+'\n'+last.at+'\n'+$('elapsed').textContent+'\n'+$('state').textContent+'\n'+$('model').textContent+'\n'+$('totals').textContent+'\n'+$('focus').textContent+'\n'+$('action').textContent+'\n'+latest.workflowRunId],{type:'text/plain'})
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='morning-report.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
+}
+function list(){
+ $('list').replaceChildren()
+ for(const name of current.documented){
+  const missing=current.unknown.includes(name)
+  if(!missing&&$('filter').selectedIndex)continue
+  const div=document.createElement('div'),cmd=document.createElement('code'),status=document.createElement('span')
+  cmd.textContent='npm run '+name;status.textContent=missing?'Missing':'Matched';status.className=missing?'bad':'good'
+  div.append(cmd,status);$('list').append(div)
+ }
+ if(!$('list').children.length)put('list','No matching commands.')
+}
+$('filter').onchange=list
+$('open').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>2000000)throw Error('Choose a shift log under 2 MB.')
+ render((await file.text()).trim().split('\n').map(line=>JSON.parse(line)),'IMPORTED SHIFT')
+}catch{put('error','Unable to read that shift log. The previous snapshot is still displayed.')}finally{e.target.value=''}}
+$('reset').onclick=()=>render(sample,'CLOUD AUTOPILOT / FRONTEND · FIRST AUDIT')
+$('after').onclick=()=>render([{"at":"2026-12-20T11:29:05.354Z","kind":"start","interval":300000,"duration":0,"model":"scripted","tirion":false},{"at":"2026-12-20T11:29:05.562Z","kind":"audit","slot":"slot-1797765900000","workflowRunId":"workflow_run_20868f4a-9316-42f7-b267-25368c3487ec","documented":["build","build:static","dev","lint","test:e2e"],"scripts":["build","build:static","clean","dev","lint","preview","start","test","test:e2e"],"unknown":[],"locations":[],"checkpoints":7},{"at":"2026-12-20T11:29:05.565Z","kind":"end"}],'PATCHED COPY / ISOLATED AUDIT')
+$('reset').onclick()
+</script></html>
