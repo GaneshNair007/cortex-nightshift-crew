@@ -7,3 +7,11 @@ node_modules/
 .env
 .env.local
 *.log
+
+# Night Shift runtime state and workspaces
+runs/dev/
+.nightshift/
+state/
+
+nightshift/omega/.omega/
+
