@@ -60,6 +60,12 @@ def run_tirion_prompt(
         cmd.extend(["--build-provider-profile", profile])
     if model and all(c.isalnum() or c in "._:/-" for c in model):
         cmd.extend(["--build-base-model", model])
+    compact_mode = os.getenv("TIRION_COMPACT_MODE", "true").strip().lower() not in {"0", "false", "no"}
+    compact_inst = REPO_ROOT / "nightshift" / "tirion" / "compact_instructions.md"
+    if compact_mode and compact_inst.exists():
+        cmd.extend(["--instructions-file", str(compact_inst), "--no-subagents"])
+        for tool_name in ("read_slice", "apply_patch", "write_file", "list_dir", "grep", "shell"):
+            cmd.extend(["--allow-tool", tool_name])
     cmd.extend(["--prompt", safe_prompt])
     try:
         completed = subprocess.run(
