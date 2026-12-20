@@ -20,7 +20,26 @@ A standalone, **WeMakeDevs Night Shift** (Dec 17–23, 2026) autonomous overnigh
 | **Read-only MCP server** | [`nightshift/mcp/cortex_mcp_server.py`](nightshift/mcp/cortex_mcp_server.py) | Stdio JSON-RPC MCP server exposing `get_nightshift_status`, `get_morning_report`, and `get_sonarqube_status`. |
 | **Morning Report generator** | [`backend/nightshift/morning_report.py`](backend/nightshift/morning_report.py) | Writes an honest handover report to `nightshift/reports/MORNING_REPORT.md`. |
 
-## Quickstart
+## Reproduce the documentation audit
+
+Open [Shift Desk](index.html) locally and compare the original and patched audits. [SHIFT.md](SHIFT.md) documents the real Cloud Autopilot case and the distinction between an isolated recovery test and an overnight shift.
+
+Run from the repository root with Node 24, Git and a trusted checkout. These commands leave the target repository unchanged.
+
+```powershell
+npm ci --prefix nightshift/omega --ignore-scripts
+node --test nightshift/omega/test/docs-workflow.test.ts nightshift/omega/test/tirion-docs-worker.test.ts
+node nightshift/omega/src/docs-workflow.ts --demo runs/recovery-check
+node nightshift/omega/src/shift.mjs ../CORTEX-CLOUD-AUTOPILOT-/frontend runs/preflight --once
+```
+
+For live execution configure DOCS_OMEGA_MODEL, DOCS_ENABLE_TIRION=1, TIRION_BIN, TIRION_PROFILE and TIRION_MODEL before the preflight. Use fresh output directories. Inspect the actual session and the proposal before enabling recurring work. A configured model may incur charges. See [Tirion local model setup](https://www.tirioncode.com/docs/local-models/).
+
+A changed file must pass the command comparison and preserve unrelated lines. The worker checks structured CLI results for a completed session and successful tools. Stand-in executables in the tests are labelled testHarness. Inspect README.patch under the slot's tirion-proposal directory. From the target checkout root, check the patch with `git apply --check --directory=frontend PATH_TO_PATCH`. Review manually before opening a PR. No automatic merge occurs.
+
+For a full shift omit --once and use runs/overnight. In another terminal run `node monitor.mjs runs/overnight`. The monitor observes progress every 30 seconds and runs the evidence verifier on completion. It stops on stalled runs. The default writer is scripted. Neither a successful timing check nor a successful test proves Tirion authorship.
+
+## Python runner quickstart
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -45,9 +64,11 @@ Stop the runner mid-cycle (`Ctrl+C` or close the terminal), then re-run the same
 
 ## AI Coding Tools Used
 
-- **Tirion** (Sonar) — primary coding and remediation agent for Night Shift workflows.
+- **Tirion** (Sonar) was attempted for coding and remediation. A successful Tirion-authored build has yet to be established. The checks using stand-in processes are integration tests only.
+- **OpenAI Codex** implemented the documentation workflow, scheduler, dashboard, verification, tests and CI changes in PR #3.
 - **Google Antigravity** — used to scaffold the Night Shift agent crew, tests, documentation, and CI config.
 
 ## License
 
 [MIT License](LICENSE)
+
