@@ -8,6 +8,8 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "verify-log": "node dist/verify-log.js",
+    "pretest": "npm run build",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -17,9 +19,9 @@
     "pull-the-plug": "node scripts/pull-the-plug.mjs"
   },
   "dependencies": {
-    "@future-agi/omega-core": "^1.7.0",
-    "@future-agi/omega-memory": "^1.7.0",
-    "@future-agi/omega-sdk": "^1.7.0"
+    "@future-agi/omega-core": "1.7.0",
+    "@future-agi/omega-memory": "1.7.0",
+    "@future-agi/omega-sdk": "1.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

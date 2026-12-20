@@ -5,23 +5,22 @@
  * inter-cycle gap ceiling (sleep detection), and live Omega completion counts.
  */
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
-const ALLOWED_LOGS = new Map([
-  ["runs/night-1/run_log.jsonl", resolve("runs", "night-1", "run_log.jsonl")],
-  ["night-1", resolve("runs", "night-1", "run_log.jsonl")],
-  ["runs/run_log.jsonl", resolve("runs", "run_log.jsonl")],
-]);
-const requested = process.argv[2] ?? "runs/night-1/run_log.jsonl";
-const logPath = ALLOWED_LOGS.get(requested.replaceAll("\\", "/"));
-if (!logPath) {
-  console.error(`FAIL: log path must be one of: ${[...ALLOWED_LOGS.keys()].join(", ")}`);
+const bundled = "runs/night-1/run_log.jsonl";
+const current = "runs/run_log.jsonl";
+const input = (process.argv[2] ?? bundled).replaceAll("\\", "/");
+if (process.argv.length > 3 || ![bundled, current, "night-1", "-"].includes(input)) {
+  console.error("Usage: npm run verify:log [-- -] (pipe other JSONL logs via stdin)");
   process.exit(1);
 }
-const minHours = Number(process.env.MIN_HOURS ?? "6");
-const maxGapMinutes = Number(process.env.MAX_GAP_MINUTES ?? "45");
-
-const raw = readFileSync(logPath, "utf8").trim();
+const logPath = input === "-" ? "stdin" : (input === current ? current : bundled);
+const minHours = 6;
+const maxGapMinutes = 45;
+function readLog() {
+  if (input === "-") return readFileSync(0, "utf8");
+  if (input === current) return readFileSync(new URL("../runs/run_log.jsonl", import.meta.url), "utf8");
+  return readFileSync(new URL("../runs/night-1/run_log.jsonl", import.meta.url), "utf8");
+}
+const raw = readLog().trim();
 if (!raw) {
   console.error(`FAIL: log file is empty: ${logPath}`);
   process.exit(1);
@@ -53,7 +52,7 @@ for (let i = 0; i < entries.length; i += 1) {
     process.exit(1);
   }
   if (previousMs !== null) {
-    if (ts < previousMs) {
+    if (ts <= previousMs) {
       console.error(`FAIL: non-monotonic timestamp at entry ${i + 1}`);
       process.exit(1);
     }
@@ -88,6 +87,7 @@ const summary = {
 
 console.log(JSON.stringify(summary, null, 2));
 
+if (omegaCompleted === 0) throw Error("No completed Omega cycles");
 if (!summary.passesMinHours) {
   console.error(`FAIL: elapsed duration ${summary.durationHours}h is below ${minHours}h minimum`);
   process.exit(1);

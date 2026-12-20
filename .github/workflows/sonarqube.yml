@@ -1,0 +1,98 @@
+name: SonarQube & Quality Checks
+
+on:
+  push:
+    branches:
+      - main
+      - "integration/**"
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
+
+      - name: Run Python tests with coverage
+        run: python -m pytest backend/tests/test_nightshift.py --cov=backend --cov-report=xml:coverage.xml -v
+
+      - name: Run secret scanner
+        run: python -m backend.scripts.scan_secrets
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            nightshift/omega/package-lock.json
+
+      - name: Verify root TypeScript package
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm run build
+          npm run test:coverage
+          npm run verify-log -- --help
+
+      - name: Verify nightshift/omega TypeScript package
+        working-directory: nightshift/omega
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test
+          node --test test/sonar-review.test.mjs
+          npm run coverage
+          npm run dry-run
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crew-coverage
+          if-no-files-found: error
+          path: |
+            coverage.xml
+            coverage/lcov.info
+            nightshift/omega/coverage/lcov.info
+
+  scan:
+    if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: verify-and-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: crew-coverage
+      - name: Require configured scanner credential
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: test -n "$SONAR_TOKEN"
+      - name: Scan and wait for quality gate
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=600

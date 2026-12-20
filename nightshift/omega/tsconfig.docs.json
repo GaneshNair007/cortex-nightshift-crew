@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "src/docs-workflow.ts",
+    "src/tirion-docs-worker.ts",
+    "test/docs-workflow.test.ts",
+    "test/tirion-docs-worker.test.ts"
+  ]
+}
