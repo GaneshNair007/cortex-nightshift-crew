@@ -1,0 +1,10 @@
+{"at":"2026-12-20T10:35:53.876Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":0,"completed":["input"],"next":["collect"]}
+{"at":"2026-12-20T10:35:53.885Z","kind":"collect.completed","scripts":["build","test"],"documented":["old-command","test"]}
+{"at":"2026-12-20T10:35:53.889Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":1,"completed":["input","collect"],"next":["compare"]}
+{"at":"2026-12-20T10:35:53.893Z","kind":"compare.waiting"}
+{"at":"2026-12-20T10:35:53.987Z","kind":"compare.completed","unknown":["old-command"]}
+{"at":"2026-12-20T10:35:53.995Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":2,"completed":["input","collect","compare"],"next":["report"]}
+{"at":"2026-12-20T10:35:54.078Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":3,"completed":["input","collect","compare","report"],"next":["final"]}
+{"at":"2026-12-20T10:35:54.084Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":4,"completed":["input","collect","compare","report","final"],"next":[]}
+{"at":"2026-12-20T10:35:54.089Z","kind":"workflow.checkpointed","phase":"finished","superstep":4,"completed":["input","collect","compare","report","final"],"next":[]}
+{"at":"2026-12-20T10:35:54.094Z","kind":"workflow.finished","status":"succeeded"}
