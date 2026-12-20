@@ -21,11 +21,22 @@ function event(dir: string, kind: string, data: object = {}): void {
   appendFileSync(join(dir, "events.jsonl"), JSON.stringify({ at: new Date().toISOString(), kind, ...data }) + "\n");
 }
 
+export function verifyReport(summary: string, report: string): boolean {
+  const prefix = "Unknown documented scripts: ";
+  const unknown = summary.startsWith(prefix) ? summary.slice(prefix.length).split(", ") : [];
+  return typeof report === "string" && (unknown.length
+    ? unknown.every(name => report.includes(name)) && /unknown|missing|invalid|not exist|not found/i.test(report)
+    : /all.*(exist|valid)|no .* (drift|issues|unknown|missing)|match/i.test(report));
+}
+
 function createRunner(dir: string, options: Options = {}) {
   mkdirSync(dir, { recursive: true });
   const model: ModelProvider = options.liveModel ? createProviderFromModel(options.liveModel) : {
     id: "docs-report-scripted", supports: ["text"], billing: "free",
-    async generate() { return { content: "Documentation comparison completed. See the recorded comparison for details." }; }
+    async generate(request: Parameters<ModelProvider["generate"]>[0]) {
+      const message = [...request.messages].reverse().find(item => item.role === "user");
+      return { content: typeof message?.content === "string" ? message.content.split("\n").at(-1) ?? "" : "" };
+    }
   };
   const tools = new ToolRegistry();
   tools.register(tool({
@@ -77,11 +88,20 @@ function createRunner(dir: string, options: Options = {}) {
       return { unknown, summary };
     }
   }));
+  tools.register(tool({
+    name: "verify_report", description: "Verify that the writer includes the documented comparison findings.",
+    inputSchema: { summary: "string", report: "string" },
+    execute: ({ summary, report }: { summary: string; report: string }) => {
+      if (!verifyReport(summary, report)) throw new Error("Writer report does not match the recorded comparison");
+      event(dir, "report.verified");
+      return { verified: true };
+    }
+  }));
   const writer = {
     id: "docs-writer", name: "Documentation handoff writer",
     instructions: "Summarize the supplied comparison accurately in one sentence.", model: model.id, tools: []
   };
-  const workflow = defineWorkflow({ id: "docs-drift", name: "Documentation drift", steps: [
+  const workflow = defineWorkflow({ id: "docs-drift-v2", name: "Documentation drift", steps: [
     inputStep(),
     toolStep("collect", "collect_docs", { arguments: {} }),
     toolStep("compare", "compare_docs", { arguments: {
@@ -89,7 +109,10 @@ function createRunner(dir: string, options: Options = {}) {
       documentedJson: "{{nodes.collect.content.documentedJson}}"
     } }),
     ...(options.worker ? [toolStep("tirion", "propose_docs", { arguments: { summary: "{{nodes.compare.content.summary}}" } })] : []),
-    agentStep("report", writer, { input: "Summarize this comparison: {{nodes.compare.content.summary}}" }),
+    agentStep("report", writer, { input: "Repeat this comparison result verbatim as your entire answer.\n{{nodes.compare.content.summary}}" }),
+    toolStep("verify", "verify_report", { arguments: {
+      summary: "{{nodes.compare.content.summary}}", report: "{{nodes.report.content}}"
+    } }),
     outputStep("final", { inputFrom: options.worker ? "nodes.tirion.content" : "nodes.compare.content" })
   ] }).workflow;
   const runner = new AgentWorkflowRunner({
