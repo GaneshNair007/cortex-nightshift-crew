@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { fetchSonarStatus } from "../src/adapters/sonar.js";
 
+import { renderMorningHtml } from "../src/report/morning.js";
+
 describe("SonarQube Cloud adapter", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -42,11 +44,43 @@ describe("SonarQube Cloud adapter", () => {
     );
   });
 
-  it("returns UNKNOWN gate and empty issues on non-OK HTTP responses", async () => {
+  it("returns UNKNOWN gate and unknown count on non-OK HTTP responses", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
     const status = await fetchSonarStatus("proj-key");
     expect(status.qualityGate).toBe("UNKNOWN");
-    expect(status.openIssues).toBe(0);
+    expect(status.openIssues).toBeNull();
     expect(status.issues).toEqual([]);
+  });
+
+  it.each([
+    [{ issues: [], total: 0 }, 0],
+    [{ issues: [{}], paging: { total: 53 } }, 53],
+    [{ issues: [{}], total: 0 }, null],
+    [{ issues: [null] }, null],
+    [{ issues: [], total: 2 }, null],
+    [{ total: 0 }, null],
+  ])("validates the issue page %j", async (page, expected) => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({ ok: true, json: async () => page }));
+    const status = await fetchSonarStatus("example");
+    expect(status.qualityGate).toBe("UNKNOWN");
+    expect(status.openIssues).toBe(expected);
+  });
+
+  it("preserves the gate when issue lookup fails and flags human review", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ projectStatus: { status: "OK" } }) })
+      .mockRejectedValueOnce(new Error("timeout")));
+    const status = await fetchSonarStatus("example");
+    expect(status.qualityGate).toBe("OK");
+    expect(status.openIssues).toBeNull();
+    const html = renderMorningHtml({
+      windowStart: "", windowEnd: "", cyclesRun: 1, healthyCycles: 1, omegaCompleted: 1,
+      sonarGate: status.qualityGate, openIssues: status.openIssues, whatWentWrong: [], needsYou: []
+    });
+    expect(html).toContain("issue count unavailable");
+    expect(html).toContain("Retry SonarQube");
+    expect(html).not.toContain("(0 open)");
   });
 });

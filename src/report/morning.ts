@@ -5,7 +5,7 @@ export interface MorningReportData {
   readonly healthyCycles: number;
   readonly omegaCompleted: number;
   readonly sonarGate: string;
-  readonly openIssues: number;
+  readonly openIssues: number | null;
   readonly whatWentWrong: readonly string[];
   readonly needsYou: readonly string[];
 }
@@ -14,8 +14,10 @@ export function renderMorningHtml(data: MorningReportData): string {
   const wrongItems = data.whatWentWrong.length
     ? data.whatWentWrong.map((w) => `<li>${escapeHtml(w)}</li>`).join("")
     : "<li>No failures recorded.</li>";
-  const needsItems = data.needsYou.length
-    ? data.needsYou.map((n) => `<li>${escapeHtml(n)}</li>`).join("")
+  const needs = [...data.needsYou];
+  if (data.openIssues === null) needs.push("Retry SonarQube issue lookup before approving changes.");
+  const needsItems = needs.length
+    ? needs.map((n) => `<li>${escapeHtml(n)}</li>`).join("")
     : "<li>Nothing pending human review.</li>";
 
   return `<!doctype html>
@@ -40,7 +42,7 @@ export function renderMorningHtml(data: MorningReportData): string {
     <div class="card"><div class="label">Cycles Run</div><div class="val">${data.cyclesRun}</div></div>
     <div class="card"><div class="label">Healthy</div><div class="val">${data.healthyCycles}</div></div>
     <div class="card"><div class="label">Omega Completed</div><div class="val">${data.omegaCompleted}</div></div>
-    <div class="card"><div class="label">SonarQube Gate</div><div class="val">${escapeHtml(data.sonarGate)} (${data.openIssues} open)</div></div>
+    <div class="card"><div class="label">SonarQube Gate</div><div class="val">${escapeHtml(data.sonarGate)} (${data.openIssues === null ? "issue count unavailable" : data.openIssues + " open"})</div></div>
   </div>
   <h2>What Went Wrong</h2><ul>${wrongItems}</ul>
   <h2>Needs You</h2><ul>${needsItems}</ul>
