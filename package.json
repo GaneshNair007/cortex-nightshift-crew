@@ -13,7 +13,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "node --test verify-shift.test.mjs && vitest run --coverage",
     "report:html": "node dist/cli.js",
     "verify:log": "node scripts/verify-log.mjs",
     "pull-the-plug": "node scripts/pull-the-plug.mjs"
