@@ -5,14 +5,17 @@
  * inter-cycle gap ceiling (sleep detection), and live Omega completion counts.
  */
 import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { resolve } from "node:path";
 
-const runsRoot = resolve("runs");
+const ALLOWED_LOGS = new Map([
+  ["runs/night-1/run_log.jsonl", resolve("runs", "night-1", "run_log.jsonl")],
+  ["night-1", resolve("runs", "night-1", "run_log.jsonl")],
+  ["runs/run_log.jsonl", resolve("runs", "run_log.jsonl")],
+]);
 const requested = process.argv[2] ?? "runs/night-1/run_log.jsonl";
-const logPath = resolve(requested);
-const relPath = relative(runsRoot, logPath);
-if (relPath.startsWith("..") || isAbsolute(relPath)) {
-  console.error(`FAIL: log path must reside inside ${runsRoot}`);
+const logPath = ALLOWED_LOGS.get(requested.replaceAll("\\", "/"));
+if (!logPath) {
+  console.error(`FAIL: log path must be one of: ${[...ALLOWED_LOGS.keys()].join(", ")}`);
   process.exit(1);
 }
 const minHours = Number(process.env.MIN_HOURS ?? "6");
