@@ -45,8 +45,8 @@ function createRunner(dir: string, options: Options = {}) {
       const source = options.sourceDir ?? dir;
       const fixture = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
       const readme = readFileSync(join(source, "README.md"), "utf8");
-      const scripts = Object.keys(fixture.scripts ?? {}).sort();
-      const documented = [...new Set([...readme.matchAll(/\bnpm run ([\w:-]+)/g)].map(m => m[1]))].sort();
+      const scripts = Object.keys(fixture.scripts ?? {}).sort((a, b) => a.localeCompare(b, "en"));
+      const documented = [...new Set([...readme.matchAll(/\bnpm run ([\w:-]+)/g)].map(m => m[1]))].sort((a, b) => a.localeCompare(b, "en"));
       event(dir, "collect.completed", { scripts, documented });
       return { scriptsJson: JSON.stringify(scripts), documentedJson: JSON.stringify(documented) };
     }
@@ -223,3 +223,4 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (result.status === "failed") process.exitCode = 1;
   } else throw new Error("Unknown mode");
 }
+

@@ -13,6 +13,8 @@ export async function proposeDocsWithTirion(sourceDir: string, outputDir: string
   const original = readFileSync(join(sourceDir, "README.md"), "utf8");
   const manifest = readFileSync(join(sourceDir, "package.json"), "utf8");
   const scratch = mkdtempSync(join(tmpdir(), "cortex-tirion-docs-"));
+  const target = resolve(scratch);
+  if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("cortex-tirion-docs-")) throw new Error("Unexpected temporary directory");
   try {
     writeFileSync(join(scratch, "README.md"), original);
     writeFileSync(join(scratch, "package.json"), manifest);
@@ -41,8 +43,6 @@ export async function proposeDocsWithTirion(sourceDir: string, outputDir: string
     if (status === "verified") writeFileSync(join(outputDir, "README.proposed.md"), proposed);
     return report;
   } finally {
-    const target = resolve(scratch);
-    if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("cortex-tirion-docs-")) throw new Error("Unexpected temporary directory");
     rmSync(target, { recursive: true, force: true });
   }
 }
@@ -56,3 +56,4 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   console.log(JSON.stringify(report, null, 2));
   if (report.status !== "verified") process.exitCode = 1;
 }
+
