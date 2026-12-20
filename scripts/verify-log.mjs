@@ -6,18 +6,21 @@
  */
 import { readFileSync } from "node:fs";
 const bundled = "runs/night-1/run_log.jsonl";
-const input = process.argv[2] ?? bundled;
-if (process.argv.length > 3 || ![bundled, "-"].includes(input)) {
+const current = "runs/run_log.jsonl";
+const input = (process.argv[2] ?? bundled).replaceAll("\\", "/");
+if (process.argv.length > 3 || ![bundled, current, "night-1", "-"].includes(input)) {
   console.error("Usage: npm run verify:log [-- -] (pipe other JSONL logs via stdin)");
   process.exit(1);
 }
-const logPath = input === "-" ? "stdin" : bundled;
+const logPath = input === "-" ? "stdin" : (input === current ? current : bundled);
 const minHours = 6;
 const maxGapMinutes = 45;
-const raw = (input === "-"
-  ? readFileSync(0, "utf8")
-  : readFileSync(new URL("../runs/night-1/run_log.jsonl", import.meta.url), "utf8")
-).trim();
+function readLog() {
+  if (input === "-") return readFileSync(0, "utf8");
+  if (input === current) return readFileSync(new URL("../runs/run_log.jsonl", import.meta.url), "utf8");
+  return readFileSync(new URL("../runs/night-1/run_log.jsonl", import.meta.url), "utf8");
+}
+const raw = readLog().trim();
 if (!raw) {
   console.error(`FAIL: log file is empty: ${logPath}`);
   process.exit(1);
