@@ -1,4 +1,5 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
   "include": ["src/docs-workflow.ts", "test/docs-workflow.test.ts"]
 }
