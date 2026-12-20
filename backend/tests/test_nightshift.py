@@ -235,3 +235,85 @@ def test_remediation_loop_dry_run_builds_safe_branch(tmp_path: Path):
     assert res["status"] == "dry_run_ready"
     assert res["branch"].startswith("nightshift/fix-docker-s8541-")
     assert res["pr_opened"] is False
+
+
+def test_scan_secrets_clean_directory(tmp_path: Path):
+    from backend.scripts.scan_secrets import main as scan_main, scan_paths
+
+    (tmp_path / "app.py").write_text("SERVICE = 'payment-service'\nPORT = 8000\n", encoding="utf-8")
+    (tmp_path / "config.ts").write_text("export const MODEL = 'ollama:llama3.1:latest';\n", encoding="utf-8")
+    findings, count = scan_paths([tmp_path])
+    assert findings == []
+    assert count == 2
+    assert scan_main([str(tmp_path)]) == 0
+
+
+def test_scan_secrets_detects_and_redacts_tokens(tmp_path: Path, capsys):
+    from backend.scripts.scan_secrets import main as scan_main, scan_paths
+
+    tok_aws = "AKIA" + "1234567890ABCDEF"
+    tok_gh = "ghp_" + "AbCdEf1234567890GhIjKlMn"
+    tok_sk = "sk-" + "XyZ9876543210AbCdEfGhIj"
+    tok_sonar = "sqp_" + "0123456789abcdef0123456789"
+    tok_pk = "-----BEGIN RSA " + "PRIVATE KEY-----"
+    tok_generic = "A1b2C3d4E5f6G7h8I9j0K1l2"
+
+    (tmp_path / "leaks.txt").write_text(
+        "\n".join(
+            [
+                f"aws={tok_aws}",
+                f"gh={tok_gh}",
+                f"sk={tok_sk}",
+                f"sq={tok_sonar}",
+                tok_pk,
+                f'api_secret = "{tok_generic}"',
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    findings, count = scan_paths([tmp_path])
+    assert count == 1
+    assert len(findings) >= 6
+    rc = scan_main([str(tmp_path)])
+    assert rc == 1
+    captured = capsys.readouterr()
+    for raw_secret in (tok_aws, tok_gh, tok_sk, tok_sonar, tok_pk, tok_generic):
+        assert raw_secret not in captured.err
+    assert "***" in captured.err
+
+
+def test_scan_secrets_skips_ignored_dirs_env_example_and_placeholders(tmp_path: Path):
+    from backend.scripts.scan_secrets import main as scan_main, scan_paths
+
+    tok_gh = "ghp_" + "AbCdEf1234567890GhIjKlMn"
+    (tmp_path / ".env.example").write_text(f"TOKEN={tok_gh}\n", encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text(f'{{"tok":"{tok_gh}"}}\n', encoding="utf-8")
+    for ignored in ("node_modules", ".venv", "runs", ".omega", "coverage", "dist"):
+        sub = tmp_path / ignored
+        sub.mkdir()
+        (sub / "ignored.txt").write_text(f"TOKEN={tok_gh}\n", encoding="utf-8")
+    (tmp_path / "binary.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00" + tok_gh.encode("utf-8"))
+    (tmp_path / "placeholders.py").write_text(
+        'SONAR_TOKEN = "your-placeholder-token-value-123456"\n', encoding="utf-8"
+    )
+
+    findings, _ = scan_paths([tmp_path])
+    assert findings == []
+    assert scan_main([str(tmp_path)]) == 0
+    assert scan_main([str(tmp_path / "missing-path")]) == 2
+
+
+def test_scan_secrets_passes_on_repository():
+    import subprocess
+    import sys
+
+    repo_root = Path(__file__).resolve().parents[2]
+    proc = subprocess.run(
+        [sys.executable, "-m", "backend.scripts.scan_secrets"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr

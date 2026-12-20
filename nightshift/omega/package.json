@@ -10,12 +10,14 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "start": "tsx src/nightshift-team.ts",
-    "dry-run": "tsx src/nightshift-team.ts --dry-run"
+    "dry-run": "tsx src/nightshift-team.ts --dry-run",
+    "test": "node --test test/**/*.test.ts",
+    "coverage": "node -e \"import('node:fs').then(fs=>fs.mkdirSync('coverage',{recursive:true}))\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-include=\"src/**/*.ts\" test/**/*.test.ts && node -e \"import('node:fs').then(fs=>{const p='coverage/lcov.info';const s=fs.readFileSync(p,'utf8').replace(/^SF:(?:\\.\\/)?src[\\\\/]/gm,'SF:nightshift/omega/src/').replace(/^(SF:.*)/gm,m=>m.replaceAll('\\\\','/'));fs.writeFileSync(p,s);})\""
   },
   "dependencies": {
-    "@future-agi/omega-core": "^1.7.0",
-    "@future-agi/omega-memory": "^1.7.0",
-    "@future-agi/omega-sdk": "^1.7.0"
+    "@future-agi/omega-core": "1.7.0",
+    "@future-agi/omega-memory": "1.7.0",
+    "@future-agi/omega-sdk": "1.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

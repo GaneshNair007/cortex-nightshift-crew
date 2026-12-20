@@ -11,12 +11,13 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "verify-log": "node dist/verify-log.js"
   },
   "dependencies": {
-    "@future-agi/omega-core": "^1.7.0",
-    "@future-agi/omega-memory": "^1.7.0",
-    "@future-agi/omega-sdk": "^1.7.0"
+    "@future-agi/omega-core": "1.7.0",
+    "@future-agi/omega-memory": "1.7.0",
+    "@future-agi/omega-sdk": "1.7.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

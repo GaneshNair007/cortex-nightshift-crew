@@ -1,0 +1,68 @@
+name: SonarQube & Quality Checks
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+jobs:
+  verify-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Python tests with coverage
+        run: python -m pytest backend/tests/test_nightshift.py --cov=backend --cov-report=xml:coverage.xml -v
+
+      - name: Run secret scanner
+        run: python -m backend.scripts.scan_secrets
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            nightshift/omega/package-lock.json
+
+      - name: Verify root TypeScript package
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm run test:coverage
+          npm run verify-log -- --help
+
+      - name: Verify nightshift/omega TypeScript package
+        working-directory: nightshift/omega
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run coverage
+          npm run dry-run
+
+      - name: SonarQube Scan
+        if: ${{ secrets.SONAR_TOKEN != '' }}
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
