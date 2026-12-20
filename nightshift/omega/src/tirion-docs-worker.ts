@@ -7,7 +7,13 @@ import { pathToFileURL } from "node:url";
 export type WorkerOptions = { executable: string; profile: string; model: string; timeoutMs?: number; prefixArgs?: string[] };
 
 export function reviewPatch(original: string, proposed: string): string {
-  const split = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const split = (text: string) => {
+    const parts = text.split("\n");
+    const last = parts.pop();
+    const lines = parts.map(part => part + "\n");
+    if (last) lines.push(last);
+    return lines;
+  };
   const before = split(original);
   const after = split(proposed);
   let start = 0;
