@@ -1,0 +1,27 @@
+{
+  "name": "cortex-nightshift-crew",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous Night Shift SRE agent crew built on Future AGI Omega and Sonar Tirion",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^1.7.0",
+    "@future-agi/omega-memory": "^1.7.0",
+    "@future-agi/omega-sdk": "^1.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@vitest/coverage-v8": "^3.1.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.0"
+  }
+}

@@ -15,3 +15,6 @@ state/
 
 nightshift/omega/.omega/
 
+dist/
+coverage/
+

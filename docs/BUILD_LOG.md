@@ -17,4 +17,5 @@ Tracks every Tirion task card delegation, session reference, resulting commit SH
 
 | Date (IST) | Card | Tirion Session / Command | Commit SHA | Notes / What Tirion Got Wrong |
 | --- | --- | --- | --- | --- |
-| — | TC-0..TC-9 | Pending Phase 0 confirmation | — | — |
+| 2026-12-20 14:29 | TC-0 | `tirion.exe --build-provider-profile ollama --build-base-model llama3.1:latest --prompt "..."` (`sess_efbba65d629d9b77`) | pending | Attempted via Tirion first (`$0.00`, 1m 41s). `llama3.1:latest` printed `{"name": "write_file", ...}` as plain text with `no tool calls` instead of writing files. Logged in `FEEDBACK_NOTES.md`; minimal TC-0 bootstrap authored by Antigravity and labelled `Glue-by: Antigravity`. |
+| — | TC-1..TC-9 | Pending | — | — |
