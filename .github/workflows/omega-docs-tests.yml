@@ -24,4 +24,4 @@ jobs:
           node-version: "22.18.0"
       - run: npm ci
       - run: npx tsc --project tsconfig.docs.json
-      - run: node --import tsx --test test/docs-workflow.test.ts
+      - run: node --import tsx --test test/docs-workflow.test.ts test/tirion-docs-worker.test.ts
