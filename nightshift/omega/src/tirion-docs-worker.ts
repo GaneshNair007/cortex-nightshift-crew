@@ -1,10 +1,29 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export type WorkerOptions = { executable: string; profile: string; model: string; timeoutMs?: number; prefixArgs?: string[] };
+
+export function reviewPatch(original: string, proposed: string): string {
+  const split = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const before = split(original);
+  const after = split(proposed);
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) start++;
+  if (start === before.length && start === after.length) throw new Error("Empty patch");
+  let tail = 0;
+  while (tail < Math.min(before.length, after.length) - start && before.at(-1-tail) === after.at(-1-tail)) tail++;
+  const left = Math.max(0, start - 3);
+  const context = Math.min(tail, 3);
+  const render = (lines: string[], marker: string) => lines.map(line =>
+    marker + line + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n")).join("");
+  const range = (length: number) => (left+1) + "," + (length-tail+context-left);
+  return "--- a/README.md\n+++ b/README.md\n@@ -" + range(before.length) + " +" + range(after.length) + " @@\n" +
+    render(before.slice(left,start)," ") + render(before.slice(start,before.length-tail),"-") +
+    render(after.slice(start,after.length-tail),"+") + render(before.slice(before.length-tail,before.length-tail+context)," ");
+}
 
 export function commands(text: string): string[] {
   return [...new Set(Array.from(text.matchAll(/\bnpm[ \t]+run(?:-script)?[ \t]+([\w:@/-]+(?:\.[\w:@/-]+)*)/g), m => m[1]))];
@@ -79,12 +98,7 @@ export async function proposeDocsWithTirion(sourceDir: string, outputDir: string
     if (status === "verified") {
       writeFileSync(join(outputDir, "README.proposed.md"), proposed);
       writeFileSync(join(outputDir, "README.original.md"), original);
-      const diff = spawnSync("git", ["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--", "README.original.md", "README.proposed.md"],
-        { cwd: outputDir, encoding: "utf8", timeout: 10000 });
-      if (diff.status !== 1 || !diff.stdout.startsWith("diff --git ")) throw new Error("Could not create review patch");
-      const patch = diff.stdout.replace("a/README.original.md b/README.proposed.md", "a/README.md b/README.md")
-        .replace("--- a/README.original.md", "--- a/README.md").replace("+++ b/README.proposed.md", "+++ b/README.md");
-      writeFileSync(join(outputDir, "README.patch"), patch);
+      writeFileSync(join(outputDir, "README.patch"), reviewPatch(original, proposed));
     }
     writeFileSync(join(outputDir, "result.json"), JSON.stringify(report, null, 2));
     return report;
