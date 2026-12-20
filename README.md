@@ -96,16 +96,25 @@ For a full shift omit --once and use runs/overnight. In another terminal run `no
 
 ## Honest Known Limitations
 
-- **Tirion headless model constraints:** Local 8B `llama3.1:latest` emits plain-text JSON without native tool calls (`sess_efbba65d629d9b77`), and Groq free tier hits 7k–8k TPM caps vs Tirion's ~11k–12k Turn-1 prompt (`413` logged in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) and [`docs/FEEDBACK_NOTES.md`](docs/FEEDBACK_NOTES.md)).
-- **Night 1 runner:** Executed on the Python runner (`backend/nightshift/runner.py`) with live Ollama + Omega CLI.
+- **Tirion headless model constraints:** Local 8B `llama3.1:latest` emits plain-text JSON without native tool calls (`sess_efbba65d629d9b77`), and Groq free tier hits 7k–8k TPM caps vs Tirion's ~11k–12k default Turn-1 prompt (`413`). **Mitigated** via compact mode (`nightshift/tirion/compact_instructions.md`, `--no-subagents`, `--allow-tool`), which cut Turn-1 to ~3.9k–5.7k tokens and enabled native `read_slice` and `write_file` tool calls on `openai/gpt-oss-120b`.
+- **SonarQube coverage import:** Automatic Analysis is currently enabled (`GATE=OK`, `0` bugs/vulns/smells/hotspots); CI `lcov.info`/`coverage.xml` import activates once `SONAR_TOKEN` and `SONAR_CI_ENABLED=true` are set after disabling Automatic Analysis in SonarCloud UI.
+- **Night 1 vs Omega Shift 2:** `runs/night-1/` executed on the Python runner (`backend/nightshift/runner.py`) with live Ollama + Omega CLI (6h 29m 47s, 14/14 healthy, 13/14 live Omega). A live TypeScript Omega 1.7.0 6.5-hour shift (`runs/omega-shift-2`) is actively running against `CORTEX-CLOUD-AUTOPILOT-/frontend`.
 - **Local vs phone access:** `http://localhost:3100` is only reachable on the dev laptop; use [`https://cortex-cloud-autopilot.vercel.app`](https://cortex-cloud-autopilot.vercel.app) on a phone.
+
+## Verified Tirion PRs & Pull Requests
+
+- [PR #1](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/1) (`merged`) — TypeScript Node 22 + Vitest + `@future-agi/omega-*@1.7.0` bootstrap
+- [PR #2](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/2) (`merged`) — Hash-chained ledgers, `verify-log`, secret scanner, and CI workflow
+- [PR #3](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/3) (`closed`) — Superseded by PR #4
+- [PR #4](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/4) (`merged`, `b1ade2e`) — Live Omega triage, Shift Desk, checkpoint recovery, coverage CI
+- [PR #5](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5) (`merged`, `bd39805`, **`Built-with: Tirion`**) — `test/diffGuardLimit.test.ts` (`sess_3bc48ec21778e653`; `diffGuard.ts` **100%** coverage)
+- [PR #6](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/6) (`merged`, `409b0ed`, **`Built-with: Tirion`**) — `test/sonarEdges.test.ts` (`sess_4462970ce960fcd4`; `sonar.ts` **100%** coverage)
 
 ## AI Coding Tools Disclosure
 
-- **OpenAI Codex** implemented the documentation workflow, scheduler, dashboard, recovery tests and coverage CI integration. No Tirion-authored implementation has been verified.
-
-- **Sonar Tirion (`0.5.0.983`)** — configured and invoked for headless smoke/agent sessions logged verbatim in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) and [`docs/FEEDBACK_NOTES.md`](docs/FEEDBACK_NOTES.md).
-- **Google Antigravity** — used as project lead, terminal operator, and scaffolding/testing assistant where Tirion hit model/TPM limits.
+- **Sonar Tirion (`0.5.0.983`)** — authored unit test PRs [#5](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5) and [#6](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/6) via live headless native tool calls (`read_slice`, `write_file`), logged verbatim with 1-line glue fixes in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) and [`docs/FEEDBACK_NOTES.md`](docs/FEEDBACK_NOTES.md).
+- **OpenAI Codex** — implemented the durable documentation workflow, scheduler, Shift Desk dashboard, recovery tests, and coverage CI integration (PR #4).
+- **Google Antigravity** — project lead, terminal operator, compact-mode workaround, verification scripts, and scaffolding/testing glue.
 
 ## License
 
