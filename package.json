@@ -8,12 +8,13 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "verify-log": "node dist/verify-log.js",
+    "pretest": "npm run build",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "pretest": "npm run build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "verify-log": "node dist/verify-log.js"
+    "report:html": "node dist/cli.js"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.7.0",
