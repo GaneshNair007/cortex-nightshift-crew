@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-type WorkerOptions = { executable: string; profile: string; model: string; timeoutMs?: number; prefixArgs?: string[] };
+export type WorkerOptions = { executable: string; profile: string; model: string; timeoutMs?: number; prefixArgs?: string[] };
 
 export async function proposeDocsWithTirion(sourceDir: string, outputDir: string, options: WorkerOptions) {
   if (!options.executable || !options.profile || !options.model) throw new Error("Tirion executable, profile and model are required");
