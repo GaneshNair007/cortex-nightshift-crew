@@ -153,7 +153,7 @@ def _iter_target_files(paths: Sequence[Path]) -> Iterable[Path]:
         if not root.is_dir():
             continue
         for item in sorted(root.rglob("*")):
-            if not item.is_file():
+            if item.is_symlink() or not item.resolve().is_relative_to(root.resolve()) or not item.is_file():
                 continue
             rel_parts = item.relative_to(root).parts
             if any(part in IGNORED_DIRS for part in rel_parts):
@@ -200,7 +200,7 @@ def scan_paths(paths: Sequence[Path]) -> tuple[list[SecretFinding], int]:
     return findings, scanned_count
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, workspace: Path | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m backend.scripts.scan_secrets",
         description="Scan repository files for accidental secrets or credentials.",
@@ -212,7 +212,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    target_paths = [Path(p) for p in args.paths] if args.paths else [Path.cwd()]
+    root = (workspace or Path.cwd()).resolve()
+    target_paths = [(root / name).resolve() for name in args.paths] or [root]
+    if any(not target.is_relative_to(root) for target in target_paths):
+        print("scan_secrets error: outside workspace", file=sys.stderr)
+        return 2
     for target in target_paths:
         if not target.exists():
             print(f"scan_secrets error: path does not exist: {target}", file=sys.stderr)
