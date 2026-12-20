@@ -1,0 +1,67 @@
+{
+  "cycle_id": "NS-e860690e21",
+  "started_at": "2026-12-20T11:54:21.451459+00:00",
+  "service": "payment-service",
+  "completed_steps": [
+    "telemetry_audit",
+    "policy_check",
+    "omega_dispatch",
+    "tirion_handoff",
+    "morning_report"
+  ],
+  "cycle_complete": true,
+  "audit": {
+    "service": "payment-service",
+    "status": "ok",
+    "policy_rules_loaded": 0,
+    "blocked_actions": 0,
+    "summary": "Deterministic audit completed for payment-service; 0 active policy rules verified."
+  },
+  "omega": {
+    "dispatched": true,
+    "status": "completed",
+    "mode": "local_cli",
+    "model": "ollama:llama3.1:latest",
+    "returncode": 0,
+    "output_tail": "assistant\n\nBased on the tool call response, I can format an answer to the original user question as follows:\n\n\"Night Shift cycle NS-e860690e21 has completed the deterministic audit for payment-service, and all health and policy invariants have been verified. No active policy rules were found to be applicable, indicating that the payment-service is currently in a compliant state.\"\n\nNext step: Would you like to inspect the payment-service's current state with `omega_todo list` or proceed with the next task?\n"
+  },
+  "tirion": {
+    "executed": false,
+    "status": "skipped_disabled"
+  },
+  "integrations": {
+    "omega": {
+      "sdk_installed": true,
+      "server_url_configured": false,
+      "bearer_token_configured": false,
+      "cli_model": "ollama:llama3.1:latest",
+      "cli_available": true,
+      "team_definition_present": true,
+      "mode": "connected_local_cli"
+    },
+    "tirion": {
+      "cli_available": true,
+      "rules_present": true,
+      "script_present": true
+    },
+    "sonarqube": {
+      "properties_present": true,
+      "workflow_present": true,
+      "scanner_cli_available": false,
+      "host_url": "https://sonarcloud.io",
+      "token_configured": false
+    }
+  },
+  "trace_id": "f78a62f25bd549fc8d4d7c7ae2d1a0ff",
+  "sonarqube": {
+    "project_key": "GaneshNair007_cortex-nightshift-crew",
+    "host_url": "https://sonarcloud.io",
+    "quality_gate": "OK",
+    "open_issues": 0,
+    "top_issues": [],
+    "error": null
+  },
+  "updated_at": "2026-12-20T11:54:38.199046+00:00",
+  "policy_verified": true,
+  "completed_at": "2026-12-20T11:54:38.201566+00:00"
+}
