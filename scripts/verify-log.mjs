@@ -5,20 +5,19 @@
  * inter-cycle gap ceiling (sleep detection), and live Omega completion counts.
  */
 import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
-
-const runsRoot = resolve("runs");
-const requested = process.argv[2] ?? "runs/night-1/run_log.jsonl";
-const logPath = resolve(requested);
-const relPath = relative(runsRoot, logPath);
-if (relPath.startsWith("..") || isAbsolute(relPath)) {
-  console.error(`FAIL: log path must reside inside ${runsRoot}`);
+const bundled = "runs/night-1/run_log.jsonl";
+const input = process.argv[2] ?? bundled;
+if (process.argv.length > 3 || ![bundled, "-"].includes(input)) {
+  console.error("Usage: npm run verify:log [-- -] (pipe other JSONL logs via stdin)");
   process.exit(1);
 }
-const minHours = Number(process.env.MIN_HOURS ?? "6");
-const maxGapMinutes = Number(process.env.MAX_GAP_MINUTES ?? "45");
-
-const raw = readFileSync(logPath, "utf8").trim();
+const logPath = input === "-" ? "stdin" : bundled;
+const minHours = 6;
+const maxGapMinutes = 45;
+const raw = (input === "-"
+  ? readFileSync(0, "utf8")
+  : readFileSync(new URL("../runs/night-1/run_log.jsonl", import.meta.url), "utf8")
+).trim();
 if (!raw) {
   console.error(`FAIL: log file is empty: ${logPath}`);
   process.exit(1);
@@ -50,7 +49,7 @@ for (let i = 0; i < entries.length; i += 1) {
     process.exit(1);
   }
   if (previousMs !== null) {
-    if (ts < previousMs) {
+    if (ts <= previousMs) {
       console.error(`FAIL: non-monotonic timestamp at entry ${i + 1}`);
       process.exit(1);
     }
@@ -85,6 +84,7 @@ const summary = {
 
 console.log(JSON.stringify(summary, null, 2));
 
+if (omegaCompleted === 0) throw Error("No completed Omega cycles");
 if (!summary.passesMinHours) {
   console.error(`FAIL: elapsed duration ${summary.durationHours}h is below ${minHours}h minimum`);
   process.exit(1);
