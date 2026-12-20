@@ -1,0 +1,2 @@
+{"at":"2026-12-20T11:25:52.949Z","kind":"start","interval":300000,"duration":22500000,"model":"scripted","tirion":false}
+{"at":"2026-12-20T11:25:53.242Z","kind":"audit","slot":"slot-1797765900000","workflowRunId":"workflow_run_a270f7a1-2ed6-415f-bc46-e92095480ee0","documented":["build","build:static","dev","lint","lint:console","test:e2e"],"scripts":["build","build:static","clean","dev","lint","preview","start","test","test:e2e"],"unknown":["lint:console"],"locations":[{"name":"lint:console","line":54}],"checkpoints":7}

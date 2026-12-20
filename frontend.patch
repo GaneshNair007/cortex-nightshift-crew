@@ -1,0 +1,12 @@
+diff --git a/frontend/README.md b/frontend/README.md
+index 024bd18..142ce17 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -51,7 +51,6 @@ Upload the **contents** of `dist-static`. Assets use relative paths; console nav
+ 
+ ```powershell
+ npm run lint
+-npm run lint:console
+ npx playwright install chromium
+ npm run test:e2e
+ ```
