@@ -9,7 +9,7 @@ const path = dir + '/shift.jsonl'
 const record = data => {
   const row = JSON.stringify({checkedAt:new Date().toISOString(), ...data})
   appendFileSync(dir + '-monitor.jsonl', row + '\n')
-  console.log(row)
+
 }
 const read = () => readFileSync(path,'utf8').trim().split('\n').map(line=>JSON.parse(line))
 if (!existsSync(path)) throw Error('Start the shift first')
@@ -22,7 +22,7 @@ for (;;) {
   const audits = rows.filter(r=>r.kind==='audit')
   const errors = rows.filter(r=>r.kind==='error').length
   if (count !== rows.length) {
-    record({phase:last.kind,audits:audits.length,errors,writer:start.model,tirionEnabled:start.tirion,latest:last.at})
+    record({phase:last.kind,audits:audits.length,errors,liveWriterConfigured:start.model!=='scripted',tirionEnabled:start.tirion===true,latest:new Date(last.at).toISOString()})
     count = rows.length
   }
   if (last.kind === 'end') {
@@ -34,7 +34,7 @@ for (;;) {
     break
   }
   if (Date.now()-Date.parse(last.at)>start.interval*1.5 || Date.now()-Date.parse(start.at)>7*3600000) {
-    record({phase:'stalled',latest:last.at})
+    record({phase:'stalled',latest:new Date(last.at).toISOString()})
     process.exitCode = 1
     break
   }
