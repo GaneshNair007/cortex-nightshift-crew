@@ -21,3 +21,5 @@ Omega can repeat the interrupted step on resume. The steps here read local files
 The optional worker copies the source README and package manifest to a temporary workspace, asks Tirion to update the README, and checks that documented scripts exist. It rejects no-op edits and manifest changes. It writes a proposal and a result record to an empty output directory. Review the proposal before applying it to a branch. The worker does not merge or open a PR.
 
 Set `TIRION_BIN`, `TIRION_PROFILE` and `TIRION_MODEL` to your installed CLI and configured model. Then run `node --import tsx src/tirion-docs-worker.ts <source-directory> <empty-output-directory>`. The tests use a local stand-in executable, so a passing test does not demonstrate a live Tirion session.
+
+Set `DOCS_ENABLE_TIRION=1` along with the Tirion variables to have the Omega workflow hand detected drift to the worker during `--run`, `--resume` or `--tick`. Keep the same settings when resuming. The workflow saves the proposed README for review and stops if verification fails. It does not open or merge a pull request.
