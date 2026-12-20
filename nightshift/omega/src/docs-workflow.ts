@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { proposeDocsWithTirion, type WorkerOptions } from "./tirion-docs-worker.ts";
+import { commands, scopedEdit, proposeDocsWithTirion, type WorkerOptions } from "./tirion-docs-worker.ts";
 import {
   AgentWorkflowRunner, OmegaRuntime, ProviderRegistry, ToolRegistry,
   agentStep, defineWorkflow, inputStep, outputStep, tool, toolStep,
@@ -23,10 +23,14 @@ function event(dir: string, kind: string, data: object = {}): void {
 
 export function verifyReport(summary: string, report: string): boolean {
   const prefix = "Unknown documented scripts: ";
-  const unknown = summary.startsWith(prefix) ? summary.slice(prefix.length).split(", ") : [];
-  return typeof report === "string" && (unknown.length
-    ? unknown.every(name => report.includes(name)) && /unknown|missing|invalid|not exist|not found/i.test(report)
-    : /all.*(exist|valid)|no .* (drift|issues|unknown|missing)|match/i.test(report));
+  if (typeof report !== "string") return false;
+  if (summary === "All documented scripts exist.") return report.trim() === summary;
+  if (!summary.startsWith(prefix)) return false;
+  const names = summary.slice(prefix.length);
+  if (!names) return false;
+  const actual = report.trim();
+  return actual === summary || actual === summary + "." ||
+    (!names.includes(", ") && actual === "Unknown documented script: " + names + ".");
 }
 
 function createRunner(dir: string, options: Options = {}) {
@@ -46,7 +50,7 @@ function createRunner(dir: string, options: Options = {}) {
       const fixture = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
       const readme = readFileSync(join(source, "README.md"), "utf8");
       const scripts = Object.keys(fixture.scripts ?? {}).sort((a, b) => a.localeCompare(b, "en"));
-      const documented = [...new Set([...readme.matchAll(/\bnpm run ([\w:-]+)/g)].map(m => m[1]))].sort((a, b) => a.localeCompare(b, "en"));
+      const documented = commands(readme).sort((a, b) => a.localeCompare(b, "en"));
       event(dir, "collect.completed", { scripts, documented });
       return { scriptsJson: JSON.stringify(scripts), documentedJson: JSON.stringify(documented) };
     }
@@ -66,6 +70,13 @@ function createRunner(dir: string, options: Options = {}) {
         event(dir, "tirion.completed", { status: report.status, sessionId: report.sessionId });
         if (report.status !== "verified" || !existsSync(join(outputDir, "README.proposed.md"))) {
           throw new Error(`Tirion proposal failed: ${report.status}`);
+        }
+        const source = options.sourceDir ?? dir;
+        const original = readFileSync(join(source, "README.md"), "utf8");
+        const scripts = Object.keys(JSON.parse(readFileSync(join(source, "package.json"), "utf8")).scripts ?? {});
+        const candidate = readFileSync(join(outputDir, "README.proposed.md"), "utf8");
+        if (!report.sessionId || !report.successfulTools || candidate === original || !scopedEdit(original, candidate, scripts)) {
+          throw new Error("Stale or unverified proposal");
         }
         return { status: report.status, proposal: join(outputDir, "README.proposed.md") };
       }
@@ -223,4 +234,3 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (result.status === "failed") process.exitCode = 1;
   } else throw new Error("Unknown mode");
 }
-
