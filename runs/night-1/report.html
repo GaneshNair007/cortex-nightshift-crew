@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CORTEX Night Shift — Morning Report</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
+  body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+  .card { border: 1px solid #8884; border-radius: 8px; padding: 0.75rem; }
+  .label { font-size: 0.8rem; opacity: 0.75; }
+  .val { font-size: 1.35rem; font-weight: 700; }
+</style>
+</head>
+<body>
+  <h1>CORTEX Night Shift — Morning Report</h1>
+  <p><strong>Window:</strong> 2026-12-20T05:24:51.946021+00:00 → 2026-12-20T11:54:38.201566+00:00</p>
+  <div class="grid">
+    <div class="card"><div class="label">Cycles Run</div><div class="val">14</div></div>
+    <div class="card"><div class="label">Healthy</div><div class="val">14</div></div>
+    <div class="card"><div class="label">Omega Completed</div><div class="val">13</div></div>
+    <div class="card"><div class="label">SonarQube Gate</div><div class="val">ERROR (6 open)</div></div>
+  </div>
+  <h2>What Went Wrong</h2><ul><li>Cycle NS-c5ac51a506: omega=error</li></ul>
+  <h2>Needs You</h2><ul><li>[MAJOR] pythonsecurity:S6350 in backend/nightshift/omega_bridge.py:95</li><li>[MAJOR] pythonsecurity:S8705 in backend/llm/benchmark.py:68</li><li>[MAJOR] docker:S8541 in backend/Dockerfile:12</li><li>[MAJOR] docker:S8544 in backend/Dockerfile:12</li><li>[MAJOR] docker:S8541 in backend/Dockerfile:13</li></ul>
+</body>
+</html>

@@ -273,7 +273,7 @@ class NightShiftRunner:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run CORTEX Night Shift autonomous cycles.")
-    parser.add_argument("--service", default="payment-service", help="Primary service to audit")
+    parser.add_argument("--service", default="GaneshNair007/CORTEX-CLOUD-AUTOPILOT-", help="Primary target repository or service to audit")
     parser.add_argument("--cycles", type=int, default=None, help="Exact number of cycles to execute")
     parser.add_argument(
         "--duration-minutes",

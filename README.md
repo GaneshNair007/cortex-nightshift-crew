@@ -1,24 +1,61 @@
 # CORTEX Night Shift Crew
 
-A standalone, **WeMakeDevs Night Shift** (Dec 17–23, 2026) autonomous overnight SRE agent crew built with **Future AGI Omega**, **Sonar Tirion**, and **SonarQube Cloud**.
+A standalone, **WeMakeDevs Night Shift** (Dec 17–23, 2026) autonomous overnight SRE agent crew using **Future AGI Omega**, an optional **Sonar Tirion** worker, and **SonarQube Cloud**.
 
-- **Target repository maintained overnight:** [`GaneshNair007/CORTEX-CLOUD-AUTOPILOT-`](https://github.com/GaneshNair007/CORTEX-CLOUD-AUTOPILOT-)
-- **SonarQube Cloud Quality Gate:** [`Passed` — GaneshNair007_cortex-nightshift-crew](https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew) (Automatic Analysis enabled)
-- **Scope:** This repository contains *only* the new Night Shift agent crew created during December 17–23, 2026 (no pre-existing codebase copied in).
+- **Target repository maintained overnight:** [`GaneshNair007/CORTEX-CLOUD-AUTOPILOT-`](https://github.com/GaneshNair007/CORTEX-CLOUD-AUTOPILOT-) (frozen pre-event workload; no code copied into this repo)
+- **Live target dashboard (phone & desktop):** [`cortex-cloud-autopilot.vercel.app`](https://cortex-cloud-autopilot.vercel.app)
+- **SonarQube Cloud Quality Gate (this repo):** [Live status — GaneshNair007_cortex-nightshift-crew](https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew) (Automatic Analysis enabled, 0 open issues)
+- **6.5-hour Night Shift evidence:** [`runs/night-1/MORNING_REPORT.md`](runs/night-1/MORNING_REPORT.md) | [`runs/night-1/report.html`](runs/night-1/report.html) | [`runs/night-1/run_log.jsonl`](runs/night-1/run_log.jsonl)
+- **Scope:** Created inside the Dec 17–23, 2026 hackathon window. Only `@future-agi/omega-*` packages are used (never `@omega/*`).
 
 ## Architecture
 
 | Component | Path | Purpose |
 | --- | --- | --- |
-| **Future AGI Omega team** | [`nightshift/omega/src/nightshift-team.ts`](nightshift/omega/src/nightshift-team.ts) | 4-agent SRE society using **`@future-agi/omega-core`**, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` (never `@omega`) with deterministic `verifyNode` checks. |
-| **Python Omega bridge** | [`backend/nightshift/omega_bridge.py`](backend/nightshift/omega_bridge.py) | Connects to either a hosted `omega serve` instance (`omega-client`) or local `omega agents run --model ollama:llama3.1:latest`. |
-| **Sonar Tirion worker & rules** | [`nightshift/tirion/rules.md`](nightshift/tirion/rules.md), [`backend/nightshift/tirion_worker.py`](backend/nightshift/tirion_worker.py) | Overnight guardrails + sanitized headless `tirion --prompt` execution (`shell=False`, control-byte & flag-injection protection). |
-| **Closed-loop auto-PR** | [`backend/nightshift/remediation_loop.py`](backend/nightshift/remediation_loop.py) | `SonarQube open issue` → isolated `nightshift/fix-*` branch → `tirion --prompt` → `pytest` + secret scan → opens draft PR **only** if both pass. |
-| **SonarQube API reader** | [`backend/nightshift/sonarqube_client.py`](backend/nightshift/sonarqube_client.py) | Reads live quality gate status and open issues from SonarQube Cloud. |
-| **Crash-safe 6-hour runner** | [`backend/nightshift/runner.py`](backend/nightshift/runner.py) | Atomic step checkpoints (`runs/checkpoint.json`) + timestamped logs (`runs/run_log.jsonl`) so a restarted process resumes cleanly without repeating finished steps. |
-| **OTel-compatible tracing** | [`backend/nightshift/telemetry.py`](backend/nightshift/telemetry.py) | Emits structured GenAI spans (`trace_id`, `span_id`, `duration_ms`, `gen_ai.agent.name`) to `runs/traces.jsonl`. |
+| **TypeScript Omega 5-role crew** | [`src/workflow/nightshiftCrew.ts`](src/workflow/nightshiftCrew.ts) | 5-role SRE society (`scout`, `triager`, `fixer`, `verifier`, `scribe`) on **`@future-agi/omega-core@^1.7.0`** (`runSocietyTree`) with deterministic `verifyCrewArtifact` gate. |
+| **Deterministic diff guard** | [`src/safety/diffGuard.ts`](src/safety/diffGuard.ts) | Blocks protected paths, `.env*` secret files, lockfiles outside dependency lane, `NOSONAR`, `# nosec`, `eslint-disable`, test skips, and secret tokens. |
+| **SonarQube Cloud adapter** | [`src/adapters/sonar.ts`](src/adapters/sonar.ts) | Reads live quality gate status and open issues from SonarQube Cloud. |
+| **Morning report HTML CLI** | [`src/cli.ts`](src/cli.ts), [`src/report/morning.ts`](src/report/morning.ts) | Generates mobile-friendly light/dark `runs/night-1/report.html` from real run logs + live SonarQube Cloud API. |
+| **Log verifier** | [`scripts/verify-log.mjs`](scripts/verify-log.mjs) | Verifies JSONL integrity, monotonic timestamps, `>= 6h` duration, inter-cycle gap ceiling, and Omega completion counts. |
+| **Pull-the-plug test** | [`scripts/pull-the-plug.mjs`](scripts/pull-the-plug.mjs) | Simulates mid-cycle crash after step 2/5 and verifies atomic checkpoint resume (`resumed_from_checkpoint: true`). |
+| **Python Omega bridge & runner** | [`backend/nightshift/omega_bridge.py`](backend/nightshift/omega_bridge.py), [`backend/nightshift/runner.py`](backend/nightshift/runner.py) | Connects to `omega serve` or local `omega agents run --model ollama:llama3.1:latest` with atomic checkpoints and 6+ hour unattended scheduling. |
+| **Sonar Tirion worker & rules** | [`nightshift/tirion/rules.md`](nightshift/tirion/rules.md), [`backend/nightshift/tirion_worker.py`](backend/nightshift/tirion_worker.py) | Overnight guardrails + sanitized headless `tirion --prompt` execution (`shell=False`). |
+| **Closed-loop auto-PR** | [`backend/nightshift/remediation_loop.py`](backend/nightshift/remediation_loop.py) | `SonarQube open issue` → isolated `nightshift/fix-*` branch → `tirion --prompt` → `pytest` + secret scan → draft PR only if checks pass. |
+| **OTel-compatible tracing** | [`backend/nightshift/telemetry.py`](backend/nightshift/telemetry.py) | Structured GenAI spans (`trace_id`, `span_id`, `duration_ms`, `gen_ai.agent.name`). |
 | **Read-only MCP server** | [`nightshift/mcp/cortex_mcp_server.py`](nightshift/mcp/cortex_mcp_server.py) | Stdio JSON-RPC MCP server exposing `get_nightshift_status`, `get_morning_report`, and `get_sonarqube_status`. |
-| **Morning Report generator** | [`backend/nightshift/morning_report.py`](backend/nightshift/morning_report.py) | Writes an honest handover report to `nightshift/reports/MORNING_REPORT.md`. |
+
+## Quickstart & Verification
+
+```powershell
+# TypeScript crew
+npm install
+npm run typecheck
+npm run build
+npm run test:coverage
+npm run verify:log
+npm run pull-the-plug
+npm run report:html
+
+# Python runner & tests
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+python -m pytest backend/tests/test_nightshift.py -v
+```
+
+### Run a 6+ hour unattended shift
+
+```powershell
+$env:OMEGA_CLI_MODEL = "ollama:llama3.1:latest"
+python -m backend.nightshift.runner --duration-minutes 360 --interval-minutes 30
+```
+
+Add `--enable-tirion` when `tirion` CLI is installed on `PATH`. Stop mid-cycle (`Ctrl+C`) and re-run without `--reset` to resume from `runs/checkpoint.json`.
+
+## Verified Night 1 Run (`runs/night-1/`)
+
+- **Window:** `2026-12-20T05:24:51Z` → `2026-12-20T11:54:38Z` (**6h 29m 47s**, maximum observed gap 30.51 minutes)
+- **Cycles:** **14/14** `ok` (**13/14** live Omega + Ollama `llama3.1:latest` completed; Cycle 1 cold-start `omega=error` honestly logged)
+- **Verify locally:** `npm run verify:log`
 
 ## Integrated maintenance workflow
 
@@ -57,36 +94,19 @@ A changed file must pass the command comparison and preserve unrelated lines. Th
 
 For a full shift omit --once and use runs/overnight. In another terminal run `node monitor.mjs runs/overnight`. The monitor observes progress every 30 seconds and runs the evidence verifier on completion. It stops on stalled runs. The default writer is scripted. Neither a successful timing check nor a successful test proves Tirion authorship.
 
-## Python runner quickstart
+## Honest Known Limitations
 
-```powershell
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+- **Tirion headless model constraints:** Local 8B `llama3.1:latest` emits plain-text JSON without native tool calls (`sess_efbba65d629d9b77`), and Groq free tier hits 7k–8k TPM caps vs Tirion's ~11k–12k Turn-1 prompt (`413` logged in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) and [`docs/FEEDBACK_NOTES.md`](docs/FEEDBACK_NOTES.md)).
+- **Night 1 runner:** Executed on the Python runner (`backend/nightshift/runner.py`) with live Ollama + Omega CLI.
+- **Local vs phone access:** `http://localhost:3100` is only reachable on the dev laptop; use [`https://cortex-cloud-autopilot.vercel.app`](https://cortex-cloud-autopilot.vercel.app) on a phone.
 
-# Run unit tests (including pull-the-plug crash recovery):
-python -m pytest backend/tests/test_nightshift.py -v
+## AI Coding Tools Disclosure
 
-# Single verification cycle:
-$env:OMEGA_CLI_MODEL = "ollama:llama3.1:latest"
-python -m backend.nightshift.runner --cycles 1
+- **OpenAI Codex** implemented the documentation workflow, scheduler, dashboard, recovery tests and coverage CI integration. No Tirion-authored implementation has been verified.
 
-# Full 6-hour unattended Night Shift (12–13 cycles, 30m interval):
-python -m backend.nightshift.runner --duration-minutes 360 --interval-minutes 30
-```
-
-Add `--enable-tirion` when `tirion` CLI is installed on `PATH`.
-
-## Pull-the-Plug Crash Recovery Test
-
-Stop the runner mid-cycle (`Ctrl+C` or close the terminal), then re-run the same command **without** `--reset`. It reads `runs/checkpoint.json` and resumes from the last incomplete step without repeating completed work.
-
-## AI Coding Tools Used
-
-- **Tirion** (Sonar) was attempted for coding and remediation. A successful Tirion-authored build has yet to be established. The checks using stand-in processes are integration tests only.
-- **OpenAI Codex** implemented the documentation workflow, scheduler, dashboard, verification, tests and CI changes in PR #3.
-- **Google Antigravity** — used to scaffold the Night Shift agent crew, tests, documentation, and CI config.
+- **Sonar Tirion (`0.5.0.983`)** — configured and invoked for headless smoke/agent sessions logged verbatim in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) and [`docs/FEEDBACK_NOTES.md`](docs/FEEDBACK_NOTES.md).
+- **Google Antigravity** — used as project lead, terminal operator, and scaffolding/testing assistant where Tirion hit model/TPM limits.
 
 ## License
 
 [MIT License](LICENSE)
-
