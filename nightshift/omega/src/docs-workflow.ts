@@ -255,7 +255,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     executable: process.env.TIRION_BIN ?? "tirion", profile: process.env.TIRION_PROFILE ?? "", model: process.env.TIRION_MODEL ?? ""
   } : undefined;
   if (worker && (!worker.profile || !worker.model)) throw new Error("TIRION_PROFILE and TIRION_MODEL are required");
-  if (mode === "--hang") await runDocs(dir, { hangBeforeCompare: true });
+  if (mode === "--hang") await runDocs(dir, { hangBeforeCompare: true, liveModel: process.env.DOCS_OMEGA_MODEL });
   else if (mode === "--demo") console.log(JSON.stringify(await pullThePlug(dir), null, 2));
   else if (mode === "--run" || mode === "--resume") {
     const result = await runDocs(dir, { liveModel: process.env.DOCS_OMEGA_MODEL, sourceDir: source, worker }, mode === "--resume");
