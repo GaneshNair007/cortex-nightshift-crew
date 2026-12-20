@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { writeFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -59,7 +59,7 @@ test("Omega hands detected documentation drift to the configured worker", async 
     const source = join(dir, "source");
     const state = join(dir, "state");
     seedFixture(source);
-    const script = 'require("node:fs").writeFileSync("README.md", "Run npm run test.\\n")';
+    const script = 'require("node:fs").writeFileSync("README.md", "Run npm run test and npm run build.\\n");console.log(JSON.stringify({outcome:{status:"completed"},exit_code:0,session_id:"sess_abc123",tools:{successes:1}}))';
     const result = await runDocs(state, { sourceDir: source, worker: {
       executable: process.execPath, profile: "test", model: "fixture", prefixArgs: ["-e", script, "--"]
     } });
@@ -75,4 +75,21 @@ test("writer reports must include the actual comparison findings", () => {
   assert.equal(verifyReport(summary, "There is no comparison to summarize."), false);
   assert.equal(verifyReport(summary, "Unknown documented script: old-command."), true);
   assert.equal(verifyReport("All documented scripts exist.", "All documented scripts exist."), true);
+});
+
+test("reject contradictory reports and substring matches", () => {
+  assert.equal(verifyReport("All documented scripts exist.", "No match"), false);
+  assert.equal(verifyReport("Unknown documented scripts: lint", "Unknown documented scripts: lint:console"), false);
+  assert.equal(verifyReport("Unknown documented scripts: dev", "No missing dev"), false);
+});
+
+test("a clean checkout skips the worker completely", async () => {
+  const dir = temporaryDirectory();
+  try {
+    seedFixture(dir);
+    writeFileSync(join(dir,"README.md"), "Run npm run test.\n");
+    const result = await runDocs(dir,{worker:{executable:"no-such-worker",profile:"test",model:"test"}});
+    assert.equal(result.status,"succeeded");
+    assert.doesNotMatch(readFileSync(join(dir,"events.jsonl"),"utf8"),/tirion.completed/);
+  } finally { cleanup(dir); }
 });
