@@ -245,7 +245,7 @@ def test_scan_secrets_clean_directory(tmp_path: Path):
     findings, count = scan_paths([tmp_path])
     assert findings == []
     assert count == 2
-    assert scan_main([str(tmp_path)]) == 0
+    assert scan_main([str(tmp_path)], workspace=tmp_path) == 0
 
 
 def test_scan_secrets_detects_and_redacts_tokens(tmp_path: Path, capsys):
@@ -275,7 +275,7 @@ def test_scan_secrets_detects_and_redacts_tokens(tmp_path: Path, capsys):
     findings, count = scan_paths([tmp_path])
     assert count == 1
     assert len(findings) >= 6
-    rc = scan_main([str(tmp_path)])
+    rc = scan_main([str(tmp_path)], workspace=tmp_path)
     assert rc == 1
     captured = capsys.readouterr()
     for raw_secret in (tok_aws, tok_gh, tok_sk, tok_sonar, tok_pk, tok_generic):
@@ -300,8 +300,8 @@ def test_scan_secrets_skips_ignored_dirs_env_example_and_placeholders(tmp_path: 
 
     findings, _ = scan_paths([tmp_path])
     assert findings == []
-    assert scan_main([str(tmp_path)]) == 0
-    assert scan_main([str(tmp_path / "missing-path")]) == 2
+    assert scan_main([str(tmp_path)], workspace=tmp_path) == 0
+    assert scan_main([str(tmp_path / "missing-path")], workspace=tmp_path) == 2
 
 
 def test_scan_secrets_passes_on_repository():
@@ -317,3 +317,7 @@ def test_scan_secrets_passes_on_repository():
         check=False,
     )
     assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
+
+def test_scanner_rejects_parent_path(tmp_path):
+    from backend.scripts.scan_secrets import main
+    assert main([".."], workspace=tmp_path) == 2
