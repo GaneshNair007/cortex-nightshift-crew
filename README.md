@@ -98,7 +98,9 @@ For a full shift omit --once and use runs/overnight. In another terminal run `no
 
 - **Tirion headless model constraints:** Local 8B `llama3.1:latest` emits plain-text JSON without native tool calls (`sess_efbba65d629d9b77`), and Groq free tier hits 7k–8k TPM caps vs Tirion's ~11k–12k default Turn-1 prompt (`413`). **Mitigated** via compact mode (`nightshift/tirion/compact_instructions.md`, `--no-subagents`, `--allow-tool`), which cut Turn-1 to ~3.9k–5.7k tokens and enabled native `read_slice` and `write_file` tool calls on `openai/gpt-oss-120b`.
 - **SonarQube coverage import:** Automatic Analysis is currently enabled (`GATE=OK`, `0` bugs/vulns/smells/hotspots); CI `lcov.info`/`coverage.xml` import activates once `SONAR_TOKEN` and `SONAR_CI_ENABLED=true` are set after disabling Automatic Analysis in SonarCloud UI.
-- **Night 1 vs Omega Shift 2:** `runs/night-1/` executed on the Python runner (`backend/nightshift/runner.py`) with live Ollama + Omega CLI (6h 29m 47s, 14/14 healthy, 13/14 live Omega). A live TypeScript Omega 1.7.0 6.5-hour shift (`runs/omega-shift-2`) is actively running against `CORTEX-CLOUD-AUTOPILOT-/frontend`.
+- **Night 1 vs Omega Shift 2:**
+  - `runs/night-1/` executed on the Python runner (`backend/nightshift/runner.py`) with live Ollama + Omega CLI (**6h 29m 47s**, 14/14 healthy, 13/14 live Omega).
+  - `runs/omega-shift-2/` executed on the TypeScript Omega 1.7.0 scheduler (`nightshift/omega/src/shift.mjs`) against `CORTEX-CLOUD-AUTOPILOT-/frontend`: **`2026-12-20T17:09:36.669Z` → `2026-12-20T23:39:36.162Z` (6.50h, 79/79 audits, 0 errors, `writerVerified: true` on `ollama:llama3.1:latest`)**, verified with `node verify-shift.mjs runs/omega-shift-2 --require-live`. Consistently caught real `lint:console` drift at `frontend/README.md:54`.
 - **Local vs phone access:** `http://localhost:3100` is only reachable on the dev laptop; use [`https://cortex-cloud-autopilot.vercel.app`](https://cortex-cloud-autopilot.vercel.app) on a phone.
 
 ## Verified Tirion PRs & Pull Requests

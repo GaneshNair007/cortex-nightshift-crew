@@ -16,7 +16,7 @@
   - Morning Report (HTML): https://github.com/GaneshNair007/cortex-nightshift-crew/blob/main/runs/night-1/report.html
   - Raw Log: https://github.com/GaneshNair007/cortex-nightshift-crew/blob/main/runs/night-1/run_log.jsonl
   - Verified: `2026-12-20T05:24:51Z` → `2026-12-20T11:54:38Z` (**6h 29m 47s**, max gap `30.51m`, `14/14` healthy cycles, `13/14` live Omega + Ollama completed)
-- **Live Omega 1.7.0 Documentation Shift (`runs/omega-shift-2`):** Currently running unattended (Audits #1 & #2 completed with real `classify` + `report` run/trace IDs, `writerVerified: true`, catching real `lint:console` drift at `frontend/README.md:54`).
+- **Live Omega 1.7.0 Documentation Shift (`runs/omega-shift-2`):** **COMPLETED & VERIFIED** (`node verify-shift.mjs runs/omega-shift-2 --require-live` PASSED). Window: `2026-12-20T17:09:36.669Z` → `2026-12-20T23:39:36.162Z` (**6.50h, 79/79 audits, 0 errors**, live `classify` + `report` Omega 1.7.0 agents with unique run/trace IDs and 9 checkpoints each, `writerVerified: true` on `ollama:llama3.1:latest`). Caught real `lint:console` drift at `frontend/README.md:54`.
 - **Pull-the-Plug Crash Recovery Verification:** `npm run pull-the-plug` (simulates crash after step 2/5 and verifies `resumed_from_checkpoint: true`).
 - **Verified Tirion PRs:**
   - PR #5 (merged): https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5 (`Built-with: Tirion`, `sess_3bc48ec21778e653`)
