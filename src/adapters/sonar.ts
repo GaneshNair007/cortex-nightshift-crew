@@ -20,7 +20,8 @@ export async function fetchSonarStatus(
   hostUrl = "https://sonarcloud.io",
   token?: string
 ): Promise<SonarStatus> {
-  const base = hostUrl.replace(/\/+$/, "");
+  let base = hostUrl;
+  while (base.endsWith("/")) base = base.slice(0, -1);
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 

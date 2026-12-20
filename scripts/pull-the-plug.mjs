@@ -37,8 +37,9 @@ try {
   );
 
   console.log("Simulated SIGKILL mid-cycle after step 2/5 (NS-plugtest01). Restarting runner...");
+  const pythonBin = process.env.PYTHON_BIN || (process.platform === "win32" ? "python.exe" : "/usr/bin/python3");
   execFileSync(
-    "python",
+    pythonBin,
     ["-c", `from pathlib import Path; from backend.nightshift.runner import run_single_cycle; from backend.nightshift.omega_bridge import OmegaNightShiftBridge; run_single_cycle(service='cortex-nightshift-crew', log_path=Path(r'${logPath}'), report_path=Path(r'${reportPath}'), checkpoint_path=Path(r'${checkpointPath}'), omega_bridge=OmegaNightShiftBridge('', ''), resume_checkpoint=True)`],
     { stdio: "inherit" }
   );
