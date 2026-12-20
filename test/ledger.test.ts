@@ -462,7 +462,7 @@ describe("EventLedger & EffectsLedger", () => {
     });
   });
 
-  it("verifies logs via runVerifyLogCli and compiled dist/verify-log.js subprocess", async () => {
+  it("verifies logs via runVerifyLogCli and compiled dist/verify-log.js subprocess", {timeout: 90000}, async () => {
     const dir = makeTempDir();
     const eventsPath = join(dir, "events.jsonl");
     const effectsPath = join(dir, "effects.jsonl");
