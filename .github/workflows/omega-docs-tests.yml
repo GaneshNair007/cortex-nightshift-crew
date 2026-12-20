@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.18.0"
-      - run: npm ci
-      - run: npx tsc --project tsconfig.docs.json
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc --project tsconfig.docs.json
       - name: Test and collect coverage
         run: >-
           node --import tsx --test --experimental-test-coverage
@@ -36,3 +36,4 @@ jobs:
           name: omega-docs-coverage
           path: nightshift/omega/docs-coverage.lcov
           if-no-files-found: error
+
