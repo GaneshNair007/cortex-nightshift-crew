@@ -17,5 +17,6 @@ Tracks every Tirion task card delegation, session reference, resulting commit SH
 
 | Date (IST) | Card | Tirion Session / Command | Commit SHA | Notes / What Tirion Got Wrong |
 | --- | --- | --- | --- | --- |
-| 2026-12-20 14:29 | TC-0 | `tirion.exe --build-provider-profile ollama --build-base-model llama3.1:latest --prompt "..."` (`sess_efbba65d629d9b77`) | pending | Attempted via Tirion first (`$0.00`, 1m 41s). `llama3.1:latest` printed `{"name": "write_file", ...}` as plain text with `no tool calls` instead of writing files. Logged in `FEEDBACK_NOTES.md`; minimal TC-0 bootstrap authored by Antigravity and labelled `Glue-by: Antigravity`. |
+| 2026-12-20 14:29 | TC-0 | `tirion.exe --build-provider-profile ollama --build-base-model llama3.1:latest --prompt "..."` (`sess_efbba65d629d9b77`) | `1d6baf5` | Attempted via Tirion first (`$0.00`, 1m 41s). `llama3.1:latest` printed `{"name": "write_file", ...}` as plain text with `no tool calls`. Documented in `FEEDBACK_NOTES.md`; minimal TC-0 bootstrap labelled `Glue-by: Antigravity`. |
+| 2026-12-20 19:25 | TC-test | `tirion.exe --build-provider-profile groq` (`sess_2465066f941e264c`, `sess_415af1628deea270`, `sess_a765afea10aa5592`) | pending | Attempted via live Groq (`gpt-oss-120b`, `llama-3.3-70b-versatile`, `qwen/qwen3.8-27b`). Hit Groq free-tier 7k–8k TPM cap vs Tirion's ~11k–12k Turn-1 prompt (`413`), and `404` on `llama-3.3-70b-versatile`. Logged in `FEEDBACK_NOTES.md`; `test/sonar.test.ts` added with `Glue-by: Antigravity`. |
 | — | TC-1..TC-9 | Pending | — | — |
