@@ -24,4 +24,15 @@ jobs:
           node-version: "22.18.0"
       - run: npm ci
       - run: npx tsc --project tsconfig.docs.json
-      - run: node --import tsx --test test/docs-workflow.test.ts test/tirion-docs-worker.test.ts
+      - name: Test and collect coverage
+        run: >-
+          node --import tsx --test --experimental-test-coverage
+          '--test-coverage-include=src/*.ts'
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=lcov --test-reporter-destination=docs-coverage.lcov
+          test/docs-workflow.test.ts test/tirion-docs-worker.test.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omega-docs-coverage
+          path: nightshift/omega/docs-coverage.lcov
+          if-no-files-found: error
