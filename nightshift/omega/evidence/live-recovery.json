@@ -1,0 +1,24 @@
+{
+  "at": "2026-12-20T13:08:11.504Z",
+  "fixture": true,
+  "signal": "SIGKILL",
+  "completed": [
+    "input",
+    "collect"
+  ],
+  "restarted": true,
+  "collectionCount": 1,
+  "comparisonCount": 1,
+  "model": "ollama:llama3.1:latest",
+  "agents": [
+    {
+      "role": "classify",
+      "run": "run_35388ce7-54a7-4f5e-82aa-9a2fb3b3e9ad"
+    },
+    {
+      "role": "report",
+      "run": "run_6538e270-16e6-4a76-bc16-67636e30115f"
+    }
+  ],
+  "status": "succeeded"
+}
