@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { proposeDocsWithTirion, type WorkerOptions } from "./tirion-docs-worker.ts";
 import {
   AgentWorkflowRunner, OmegaRuntime, ProviderRegistry, ToolRegistry,
   agentStep, defineWorkflow, inputStep, outputStep, tool, toolStep,
@@ -9,7 +10,7 @@ import {
 } from "@future-agi/omega-core";
 
 type Saved = { checkpoint: { state: { input: Record<string, string> }; phase: string; superstep: number } };
-type Options = { hangBeforeCompare?: boolean; liveModel?: string; sourceDir?: string };
+type Options = { hangBeforeCompare?: boolean; liveModel?: string; sourceDir?: string; worker?: WorkerOptions };
 
 function atomicJson(path: string, value: unknown): void {
   writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2));
@@ -39,6 +40,26 @@ function createRunner(dir: string, options: Options = {}) {
       return { scriptsJson: JSON.stringify(scripts), documentedJson: JSON.stringify(documented) };
     }
   }));
+  if (options.worker) {
+    const worker = options.worker;
+    tools.register(tool({
+      name: "propose_docs", description: "Ask Tirion to propose a documentation update when drift is found.",
+      inputSchema: { summary: "string" },
+      execute: async ({ summary }: { summary: string }) => {
+        if (summary === "All documented scripts exist.") return { status: "skipped", proposal: null };
+        const outputDir = join(dir, "tirion-proposal");
+        const reportPath = join(outputDir, "result.json");
+        const report = existsSync(reportPath)
+          ? JSON.parse(readFileSync(reportPath, "utf8"))
+          : await proposeDocsWithTirion(options.sourceDir ?? dir, outputDir, worker);
+        event(dir, "tirion.completed", { status: report.status, sessionId: report.sessionId });
+        if (report.status !== "verified" || !existsSync(join(outputDir, "README.proposed.md"))) {
+          throw new Error(`Tirion proposal failed: ${report.status}`);
+        }
+        return { status: report.status, proposal: join(outputDir, "README.proposed.md") };
+      }
+    }));
+  }
   tools.register(tool({
     name: "compare_docs", description: "Compare documented commands against the manifest.",
     inputSchema: { scriptsJson: "string", documentedJson: "string" },
@@ -67,8 +88,9 @@ function createRunner(dir: string, options: Options = {}) {
       scriptsJson: "{{nodes.collect.content.scriptsJson}}",
       documentedJson: "{{nodes.collect.content.documentedJson}}"
     } }),
+    ...(options.worker ? [toolStep("tirion", "propose_docs", { arguments: { summary: "{{nodes.compare.content.summary}}" } })] : []),
     agentStep("report", writer, { input: "Summarize this comparison: {{nodes.compare.content.summary}}" }),
-    outputStep("final", { inputFrom: "nodes.compare.content" })
+    outputStep("final", { inputFrom: options.worker ? "nodes.tirion.content" : "nodes.compare.content" })
   ] }).workflow;
   const runner = new AgentWorkflowRunner({
     runtime: new OmegaRuntime({ tools, providers: new ProviderRegistry().register(model) }),
@@ -129,18 +151,18 @@ export async function pullThePlug(dir: string) {
   return evidence;
 }
 
-type Schedule = { lastCompletedSlot?: number; pendingSlot?: number; intervalMs: number; sourceDir: string; liveModel?: string };
+type Schedule = { lastCompletedSlot?: number; pendingSlot?: number; intervalMs: number; sourceDir: string; liveModel?: string; worker?: WorkerOptions };
 
 // Call from one scheduler process. A pending slot is resumed after a process restart.
-export async function tickDocs(stateDir: string, sourceDir: string, now: number, intervalMs: number, liveModel?: string) {
+export async function tickDocs(stateDir: string, sourceDir: string, now: number, intervalMs: number, liveModel?: string, worker?: WorkerOptions) {
   if (!Number.isFinite(now) || !Number.isSafeInteger(intervalMs) || intervalMs <= 0) throw new Error("Invalid schedule time or interval");
   mkdirSync(stateDir, { recursive: true });
   const schedulePath = join(stateDir, "schedule.json");
   const source = resolve(sourceDir);
   const state: Schedule = existsSync(schedulePath)
     ? JSON.parse(readFileSync(schedulePath, "utf8"))
-    : { intervalMs, sourceDir: source, liveModel };
-  if (state.intervalMs !== intervalMs || state.sourceDir !== source || state.liveModel !== liveModel) throw new Error("Schedule configuration changed");
+    : { intervalMs, sourceDir: source, liveModel, worker };
+  if (state.intervalMs !== intervalMs || state.sourceDir !== source || state.liveModel !== liveModel || JSON.stringify(state.worker) !== JSON.stringify(worker)) throw new Error("Schedule configuration changed");
   const slot = state.pendingSlot ?? Math.floor(now / intervalMs) * intervalMs;
   if (state.pendingSlot === undefined && state.lastCompletedSlot !== undefined && slot <= state.lastCompletedSlot) {
     return { status: "not_due" as const, slot };
@@ -150,7 +172,7 @@ export async function tickDocs(stateDir: string, sourceDir: string, now: number,
   const runDir = join(stateDir, `slot-${slot}`);
   const resultPath = join(runDir, "result.json");
   const existing = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, "utf8")) : undefined;
-  const result = existing?.status === "succeeded" ? existing : await runDocs(runDir, { sourceDir: source, liveModel }, existsSync(join(runDir, "checkpoint.json")));
+  const result = existing?.status === "succeeded" ? existing : await runDocs(runDir, { sourceDir: source, liveModel, worker }, existsSync(join(runDir, "checkpoint.json")));
   if (result.status !== "succeeded") return { status: "failed" as const, slot };
   state.lastCompletedSlot = slot;
   delete state.pendingSlot;
@@ -161,15 +183,19 @@ export async function tickDocs(stateDir: string, sourceDir: string, now: number,
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const [mode, dir, source] = process.argv.slice(2);
   if (!dir) throw new Error("Usage: node src/docs-workflow.ts --demo|--run|--resume|--tick STATE_DIR [SOURCE_DIR]");
+  const worker: WorkerOptions | undefined = process.env.DOCS_ENABLE_TIRION === "1" ? {
+    executable: process.env.TIRION_BIN ?? "tirion", profile: process.env.TIRION_PROFILE ?? "", model: process.env.TIRION_MODEL ?? ""
+  } : undefined;
+  if (worker && (!worker.profile || !worker.model)) throw new Error("TIRION_PROFILE and TIRION_MODEL are required");
   if (mode === "--hang") await runDocs(dir, { hangBeforeCompare: true });
   else if (mode === "--demo") console.log(JSON.stringify(await pullThePlug(dir), null, 2));
   else if (mode === "--run" || mode === "--resume") {
-    const result = await runDocs(dir, { liveModel: process.env.DOCS_OMEGA_MODEL, sourceDir: source }, mode === "--resume");
+    const result = await runDocs(dir, { liveModel: process.env.DOCS_OMEGA_MODEL, sourceDir: source, worker }, mode === "--resume");
     console.log(JSON.stringify({ status: result.status, output: result.output }, null, 2));
     if (result.status !== "succeeded") process.exitCode = 1;
   } else if (mode === "--tick") {
     if (!source) throw new Error("--tick requires a source directory");
-    const result = await tickDocs(dir, source, Date.now(), 30 * 60 * 1000, process.env.DOCS_OMEGA_MODEL);
+    const result = await tickDocs(dir, source, Date.now(), 30 * 60 * 1000, process.env.DOCS_OMEGA_MODEL, worker);
     console.log(JSON.stringify(result, null, 2));
     if (result.status === "failed") process.exitCode = 1;
   } else throw new Error("Unknown mode");
