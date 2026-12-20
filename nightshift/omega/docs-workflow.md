@@ -16,6 +16,8 @@ Run `--tick` periodically from a single scheduler. It records a pending slot bef
 
 Omega can repeat the interrupted step on resume. The steps here read local files and produce local records. Do not use this example for non-idempotent external actions without a durable tool journal or equivalent handling. The fixture demo does not establish six hours of autonomous operation or a live model run.
 
+The writer’s summary is checked against the detected script names before the workflow succeeds. A live local-model trial and the earlier incorrect summary are recorded in `evidence/live-model-evidence.json`. This check is intentionally limited to the documentation comparison.
+
 ## Tirion documentation proposals
 
 The optional worker copies the source README and package manifest to a temporary workspace, asks Tirion to update the README, and checks that documented scripts exist. It rejects no-op edits and manifest changes. It writes a proposal and a result record to an empty output directory. Review the proposal before applying it to a branch. The worker does not merge or open a PR.
