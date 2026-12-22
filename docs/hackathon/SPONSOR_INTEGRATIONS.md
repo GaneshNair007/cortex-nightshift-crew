@@ -1,0 +1,5 @@
+# Sponsor Integrations — Omega, Tirion & SonarQube Cloud
+
+- **Future AGI Omega (`@future-agi/omega-core@1.7.0`):** Orchestrates the 5-role SRE society (`src/workflow/nightshiftCrew.ts`) and the durable documentation shift (`nightshift/omega/src/docs-workflow.ts`, `shift.mjs`) with checkpoints, run/trace IDs, and SIGKILL recovery. Verified across 79/79 consecutive live audits (`runs/omega-shift-2/`).
+- **Sonar Tirion (`0.5.0.983`):** Integrated via `backend/nightshift/tirion_worker.py` with compact mode (`nightshift/tirion/compact_instructions.md`, `--no-subagents`, `--allow-tool`) to fit Groq free-tier 8k TPM limits. Authored and merged unit test PRs #5 (`sess_3bc48ec21778e653`) and #6 (`sess_4462970ce960fcd4`).
+- **SonarQube Cloud:** Integrated in `.github/workflows/sonarqube.yml` (`SONAR_TOKEN` + `SONAR_CI_ENABLED=true`) with coverage upload (`coverage.xml`, `coverage/lcov.info`, `coverage/runtime.info`). Latest verified scan: **`GATE=OK`, `79.6%` coverage, `0` bugs, `0` vulnerabilities, `0` code smells, `0` hotspots, `0.0%` duplications**.
