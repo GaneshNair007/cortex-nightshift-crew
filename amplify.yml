@@ -1,0 +1,15 @@
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        - mkdir -p public-site/runs/night-1 public-site/runs/omega-shift-2
+        - cp index.html public-site/index.html
+        - cp runs/night-1/report.html public-site/runs/night-1/report.html
+        - cp runs/night-1/MORNING_REPORT.md public-site/runs/night-1/MORNING_REPORT.md
+        - cp runs/omega-shift-2/MORNING_REPORT.md public-site/runs/omega-shift-2/MORNING_REPORT.md
+        - cp runs/omega-shift-2/shift.jsonl public-site/runs/omega-shift-2/shift.jsonl
+  artifacts:
+    baseDirectory: public-site
+    files:
+      - '**/*'

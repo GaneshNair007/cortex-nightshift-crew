@@ -4,7 +4,7 @@ A standalone, **WeMakeDevs Night Shift** (Dec 17–23, 2026) autonomous overnigh
 
 - **Target repository maintained overnight:** [`GaneshNair007/CORTEX-CLOUD-AUTOPILOT-`](https://github.com/GaneshNair007/CORTEX-CLOUD-AUTOPILOT-) (frozen pre-event workload; no code copied into this repo)
 - **Live target dashboard (phone & desktop):** [`cortex-cloud-autopilot.vercel.app`](https://cortex-cloud-autopilot.vercel.app)
-- **SonarQube Cloud Quality Gate (this repo):** [Live status — GaneshNair007_cortex-nightshift-crew](https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew) (Automatic Analysis enabled, 0 open issues)
+- **SonarQube Cloud Quality Gate (this repo):** [Live status — GaneshNair007_cortex-nightshift-crew](https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew) (`GATE=OK`, **`78.7%` coverage** imported via CI, `0` bugs/vulns/smells/hotspots)
 - **6.5-hour Night Shift evidence:** [`runs/night-1/MORNING_REPORT.md`](runs/night-1/MORNING_REPORT.md) | [`runs/night-1/report.html`](runs/night-1/report.html) | [`runs/night-1/run_log.jsonl`](runs/night-1/run_log.jsonl)
 - **Scope:** Created inside the Dec 17–23, 2026 hackathon window. Only `@future-agi/omega-*` packages are used (never `@omega/*`).
 
@@ -97,7 +97,7 @@ For a full shift omit --once and use runs/overnight. In another terminal run `no
 ## Honest Known Limitations
 
 - **Tirion headless model constraints:** Local 8B `llama3.1:latest` emits plain-text JSON without native tool calls (`sess_efbba65d629d9b77`), and Groq free tier hits 7k–8k TPM caps vs Tirion's ~11k–12k default Turn-1 prompt (`413`). **Mitigated** via compact mode (`nightshift/tirion/compact_instructions.md`, `--no-subagents`, `--allow-tool`), which cut Turn-1 to ~3.9k–5.7k tokens and enabled native `read_slice` and `write_file` tool calls on `openai/gpt-oss-120b`.
-- **SonarQube coverage import:** Automatic Analysis is currently enabled (`GATE=OK`, `0` bugs/vulns/smells/hotspots); CI `lcov.info`/`coverage.xml` import activates once `SONAR_TOKEN` and `SONAR_CI_ENABLED=true` are set after disabling Automatic Analysis in SonarCloud UI.
+- **SonarQube coverage import:** **Active** via CI (`SONAR_TOKEN` + `SONAR_CI_ENABLED=true`): **`78.7%` coverage**, `GATE=OK`, `0` bugs/vulns/smells/hotspots, `0.0%` duplications.
 - **Night 1 vs Omega Shift 2:**
   - `runs/night-1/` executed on the Python runner (`backend/nightshift/runner.py`) with live Ollama + Omega CLI (**6h 29m 47s**, 14/14 healthy, 13/14 live Omega).
   - `runs/omega-shift-2/` executed on the TypeScript Omega 1.7.0 scheduler (`nightshift/omega/src/shift.mjs`) against `CORTEX-CLOUD-AUTOPILOT-/frontend`: **`2026-12-20T17:09:36.669Z` → `2026-12-20T23:39:36.162Z` (6.50h, 79/79 audits, 0 errors, `writerVerified: true` on `ollama:llama3.1:latest`)**, verified with `node verify-shift.mjs runs/omega-shift-2 --require-live`. Consistently caught real `lint:console` drift at `frontend/README.md:54`.
@@ -111,6 +111,10 @@ For a full shift omit --once and use runs/overnight. In another terminal run `no
 - [PR #4](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/4) (`merged`, `b1ade2e`) — Live Omega triage, Shift Desk, checkpoint recovery, coverage CI
 - [PR #5](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5) (`merged`, `bd39805`, **`Built-with: Tirion`**) — `test/diffGuardLimit.test.ts` (`sess_3bc48ec21778e653`; `diffGuard.ts` **100%** coverage)
 - [PR #6](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/6) (`merged`, `409b0ed`, **`Built-with: Tirion`**) — `test/sonarEdges.test.ts` (`sess_4462970ce960fcd4`; `sonar.ts` **100%** coverage)
+- [PR #7](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/7) (`merged`, `5969529`) — Live shift integrity verification
+- [PR #8](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/8) (`merged`, `4c960ff`) — Distinguish missing vs zero SonarQube counts
+- [PR #9](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/9) (`merged`, `f45e085`) — All 79 live Omega audit receipts verifiable from a fresh checkout
+- [PR #10](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/10) (`merged`, `63a411a`) — Runtime coverage & regression tests (`78.7%` SonarCloud coverage)
 
 ## AI Coding Tools Disclosure
 

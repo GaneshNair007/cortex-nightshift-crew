@@ -9,7 +9,7 @@
 - **Submission GitHub Repository (Rule 02 compliant, created Dec 20, 2026):** https://github.com/GaneshNair007/cortex-nightshift-crew
 - **Target Workload Repository (pre-existing, frozen):** https://github.com/GaneshNair007/CORTEX-CLOUD-AUTOPILOT-
 - **Live Target App (for phone/browser preview):** https://cortex-cloud-autopilot.vercel.app
-- **SonarQube Cloud Project (this repo):** https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew (`Quality Gate: Passed`, `0` bugs, `0` vulnerabilities, `0` code smells, `0` hotspots, `0.0%` duplications, `5.1k` LOC)
+- **SonarQube Cloud Project (this repo):** https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew (`Quality Gate: OK`, **`coverage: 78.7%`**, `0` bugs, `0` vulnerabilities, `0` code smells, `0` hotspots, `0.0%` duplications, `3,334` LOC; CI upload active via `SONAR_TOKEN` + `SONAR_CI_ENABLED=true`)
 - **License:** MIT (`LICENSE`)
 - **6.5-Hour Unattended Run Evidence (`runs/night-1/`):**
   - Morning Report (MD): https://github.com/GaneshNair007/cortex-nightshift-crew/blob/main/runs/night-1/MORNING_REPORT.md
@@ -46,15 +46,11 @@
 > - Live Tirion-authored PRs #5 & #6 with compact mode under Groq 8k TPM
 > Repo: https://github.com/GaneshNair007/cortex-nightshift-crew
 
-## 4. Final Human-Only Checklist (2 Minutes)
+## 4. Final Human-Only Checklist
 
-- [ ] Sign in to SonarCloud → *Administration → Analysis Method* → turn **Automatic Analysis OFF**, then run:
-  ```powershell
-  gh secret set SONAR_TOKEN --repo GaneshNair007/cortex-nightshift-crew
-  gh variable set SONAR_CI_ENABLED --body "true" --repo GaneshNair007/cortex-nightshift-crew
-  ```
-- [ ] Re-run `SonarQube & Quality Checks` (`workflow_dispatch`) to import coverage (`lcov.info`/`coverage.xml`).
+- [x] SonarCloud CI coverage import active (`SONAR_TOKEN` + `SONAR_CI_ENABLED=true`, **`78.7%` coverage**, `GATE=OK`).
+- [x] `future-agi/omega` starred on GitHub.
+- [x] Both 6.5-hour runs completed & verified (`runs/night-1/` Python bridge + `runs/omega-shift-2/` TypeScript Omega 1.7.0, 79/79 audits, 0 errors, receipts in PR #9).
 - [ ] Record ≤ 3-min demo video & paste URL above.
 - [ ] Submit WeMakeDevs form & feedback form (paste `docs/FEEDBACK_NOTES.md`).
-- [ ] Star `future-agi/omega`, post on X/LinkedIn, and rotate API keys exposed earlier in git history/chat.
-- [ ] Keep laptop awake until ~05:09 IST so `runs/omega-shift-2` finishes, then run `node verify-shift.mjs runs/omega-shift-2`.
+- [ ] Post on X/LinkedIn (draft above) & rotate API keys exposed earlier in git history/chat.
