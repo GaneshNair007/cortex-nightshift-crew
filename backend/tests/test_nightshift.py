@@ -321,3 +321,97 @@ def test_scan_secrets_passes_on_repository():
 def test_scanner_rejects_parent_path(tmp_path):
     from backend.scripts.scan_secrets import main
     assert main([".."], workspace=tmp_path) == 2
+
+
+def test_classify_issue_risk_tiers():
+    from backend.nightshift.issue_memory import classify_issue_risk
+
+    assert classify_issue_risk({"component": "app:backend/cortex/policies.py", "rule": "S100"})["risk"] == "CRITICAL"
+    assert classify_issue_risk({"component": "app:.env.local", "rule": "S101"})["risk"] == "CRITICAL"
+    assert classify_issue_risk({"component": "app:.github/workflows/ci.yml", "rule": "S200"})["risk"] == "HIGH"
+    assert classify_issue_risk({"component": "app:backend/auth.py", "rule": "S201"})["risk"] == "HIGH"
+    assert classify_issue_risk({"component": "app:frontend/README.md", "rule": "docs:lint", "message": "dead script"})["risk"] == "LOW"
+    assert classify_issue_risk({"component": "app:src/adapters/sonar.ts", "rule": "typescript:S8786"})["risk"] == "MEDIUM"
+
+
+def test_issue_memory_ledger_persists_and_deduplicates(tmp_path):
+    from backend.nightshift.issue_memory import IssueMemoryLedger, IssueStatus
+
+    ledger_path = tmp_path / "issue_ledger.json"
+    issue = {"rule": "docs:missing-script", "component": "frontend/README.md", "line": 54, "message": "lint:console missing"}
+
+    ledger = IssueMemoryLedger(ledger_path)
+    first = ledger.register(issue)
+    second = ledger.register(issue)
+    assert first.id == second.id
+    assert ledger.should_process(first.id) is True
+
+    ledger.transition(first.id, IssueStatus.VERIFIED, attempts=1, branch="nightshift/fix-docs")
+    reloaded = IssueMemoryLedger(ledger_path)
+    assert reloaded.should_process(first.id) is False
+    assert reloaded.summary()["verified"] == 1
+    assert reloaded.summary()["total_unique"] == 1
+
+
+def test_remediation_loop_blocks_critical_and_defers_high(tmp_path):
+    from backend.nightshift.issue_memory import IssueMemoryLedger
+    from backend.nightshift.remediation_loop import remediate_sonar_issue
+
+    ledger = IssueMemoryLedger(tmp_path / "ledger.json")
+    calls = []
+
+    def never_run(cmd, cwd):
+        calls.append(cmd)
+        return 0, ""
+
+    crit = remediate_sonar_issue(
+        {"rule": "S999", "component": "backend/cortex/policies.py", "message": "policy change"},
+        repo_root=tmp_path,
+        cmd_runner=never_run,
+        ledger=ledger,
+    )
+    high = remediate_sonar_issue(
+        {"rule": "S888", "component": ".github/workflows/deploy.yml", "message": "ci change"},
+        repo_root=tmp_path,
+        cmd_runner=never_run,
+        ledger=ledger,
+    )
+    assert crit["status"] == "blocked_critical_risk"
+    assert high["status"] == "deferred_needs_approval"
+    assert calls == []
+    assert ledger.summary()["blocked"] == 1
+    assert ledger.summary()["deferred"] == 1
+
+
+def test_remediation_loop_self_heals_on_second_attempt(tmp_path):
+    from backend.nightshift.issue_memory import IssueMemoryLedger
+    from backend.nightshift.remediation_loop import remediate_sonar_issue
+
+    ledger = IssueMemoryLedger(tmp_path / "ledger.json")
+    prompts = []
+    pytest_attempts = {"n": 0}
+
+    def fake_tirion(prompt, cwd=None):
+        prompts.append(prompt)
+        return {"executed": True, "status": "ok"}
+
+    def fake_cmd(cmd, cwd):
+        if "pytest" in cmd:
+            pytest_attempts["n"] += 1
+            if pytest_attempts["n"] == 1:
+                return 1, "AssertionError: expected True got False"
+            return 0, "1 passed"
+        return 0, "ok"
+
+    res = remediate_sonar_issue(
+        {"rule": "typescript:S8786", "component": "src/adapters/sonar.ts", "line": 24, "message": "Simplify regex"},
+        repo_root=tmp_path,
+        tirion_runner=fake_tirion,
+        cmd_runner=fake_cmd,
+        ledger=ledger,
+        max_attempts=2,
+    )
+    assert res["attempts"] == 2
+    assert "AssertionError: expected True got False" in prompts[1]
+    assert ledger.summary()["verified"] == 1
+
