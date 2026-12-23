@@ -271,6 +271,81 @@ def test_send_json_lossless_html_escape_round_trip_and_csp(live_api_server):
     assert "<" not in raw and ">" not in raw and "&" not in raw and "'" not in raw
     assert parsed["reason"] == payload_reason
 
+    nested_payload = {
+        "<key&\"'>": "&amp;lt;&amp;gt;&amp;quot;&amp;#x27;&amp;amp;",
+        "adjacent": "&&lt;&gt;&amp;&quot;&#x27;<>&\"'&;",
+        "backslashes": ["\\<", "\\>", "\\&", "\\'", '\\"', "\\\\<", "\\u003c", "\\\\u003c"],
+        "separators": "\u2028\u2029\t\r\n",
+        "unicode": "😀 中文 café naïve",
+    }
+    status, headers, emitted, raw = _http_raw(
+        base_url,
+        "/api/events/emit",
+        data=json.dumps({"type": "escape_probe", "payload": nested_payload}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    assert status == 200
+    assert headers.get("Content-Security-Policy") == "default-src 'none'; frame-ancestors 'none'"
+    assert "<" not in raw and ">" not in raw and "&" not in raw and "'" not in raw
+    assert emitted["event"]["payload"] == nested_payload
+
+
+def test_numeric_input_validation_returns_400_without_disconnect(live_api_server):
+    base_url, _, _ = live_api_server
+
+    for bad_body in (
+        {"mode": "balanced", "current_replicas": "abc", "forecast_rps": 1000},
+        {"mode": "balanced", "current_replicas": True, "forecast_rps": 1000},
+        {"mode": "balanced", "current_replicas": 0, "forecast_rps": 1000},
+        {"mode": "balanced", "current_replicas": 2.5, "forecast_rps": 1000},
+        {"mode": "balanced", "current_replicas": 3, "forecast_rps": -100},
+    ):
+        status, _, body = _http_json(base_url, "/api/optimizer", method="POST", body=bad_body)
+        assert status == 400 and "error" in body
+
+    status, _, zero_rps = _http_json(
+        base_url,
+        "/api/optimizer",
+        method="POST",
+        body={"mode": "balanced", "current_replicas": 3, "forecast_rps": 0},
+    )
+    assert status == 200 and zero_rps["forecast_rps"] == 0 and zero_rps["candidates"][0]["expected_p95_ms"] == 26
+
+    for bad_top_k in ("abc", True, 1.5, []):
+        status, _, body = _http_json(
+            base_url,
+            "/api/v1/evidence/retrieve",
+            method="POST",
+            body={"query": "latency", "options": {"top_k": bad_top_k}},
+        )
+        assert status == 400 and "top_k" in body["error"]
+
+    for route in ("/api/tools/action", "/api/twin/simulate", "/api/topology/blast-radius"):
+        for bad_replicas in ("bad", True, 2.5):
+            status, _, body = _http_json(
+                base_url,
+                route,
+                method="POST",
+                body={"action_type": "scale_service", "params": {"target": "order-service", "replicas": bad_replicas}},
+            )
+            assert status == 400 and "replicas" in body["error"]
+
+    status, _, default_rep = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "scale_service", "params": {"target": "order-service", "replicas": None}},
+    )
+    assert status == 200 and default_rep["status"] == "executed"
+
+    status, _, triaged = _http_json(
+        base_url,
+        "/api/nightshift/triage",
+        method="POST",
+        body={"rule": "python:S999", "component": "proj:src/sample.py", "line": True},
+    )
+    assert status == 200 and triaged["issue"]["line"] is None
+
 
 def test_operator_auth_and_request_body_validation(live_api_server, monkeypatch: pytest.MonkeyPatch):
     base_url, _, _ = live_api_server
@@ -605,14 +680,14 @@ def test_simulation_optimizer_evidence_chaos_pipeline_and_triage(live_api_server
     assert status == 200 and len(report["findings"]) >= 2
 
 
-def test_state_ledger_integrity_and_bounded_buffer():
+def test_state_ledger_integrity_and_bounded_buffer(tmp_path: Path):
     from backend.nightshift import api_server
 
     items = [1, 2]
     api_server._append_bounded(items, 3, 2)
     assert items == [2, 3]
 
-    state = api_server.CortexServerState()
+    state = api_server.CortexServerState(ledger_path=tmp_path / "issue_ledger.json")
     state.ledger.clear()
     assert state.verify_ledger()["total_events"] == 0
 

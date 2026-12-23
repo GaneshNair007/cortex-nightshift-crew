@@ -168,6 +168,26 @@ def _append_bounded(items: List[Any], item: Any, cap: int) -> None:
         del items[: len(items) - cap]
 
 
+def _parse_int(
+    value: Any,
+    default: int,
+    field: str,
+    *,
+    minimum: Optional[int] = None,
+) -> int:
+    if value is None:
+        return default
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise ValueError(f"{field} must be an integer.")
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{field} must be an integer.") from exc
+    if minimum is not None and parsed < minimum:
+        raise ValueError(f"{field} must be >= {minimum}.")
+    return parsed
+
+
 def _compute_ledger_hash(record: Dict[str, Any]) -> str:
     canonical = json.dumps(
         {
@@ -334,7 +354,11 @@ class CortexServerState:
         elif action_type in ("restart_service", "rollback_deployment"):
             base_score += 18
         elif action_type == "scale_service":
-            replicas = int(params.get("replicas", node["replicas"] if node else 2))
+            replicas = _parse_int(
+                params.get("replicas"),
+                node["replicas"] if node else 2,
+                "replicas",
+            )
             base_score = 78 if replicas < 2 else max(18, round(base_score * 0.6))
         if target in ("coredns", "ingress-controller", "api-gateway"):
             base_score = max(base_score, 78)
@@ -412,7 +436,7 @@ class CortexServerState:
                 "action_result": {"status": "blocked", "operation_id": op["proposal_id"], "target": target, "action_type": action_type},
             }
 
-        if action_type == "scale_service" and int(params.get("replicas", 2)) < 2:
+        if action_type == "scale_service" and _parse_int(params.get("replicas"), 2, "replicas") < 2:
             op = record_op("blocked", "BLOCKED_POL_003", "BLOCKED_BY_POLICY", None)
             record_event("policy_blocked", {"policy": "POL-003", "action_type": action_type, "target": target})
             return {
@@ -450,7 +474,7 @@ class CortexServerState:
 
         if node:
             if action_type == "scale_service":
-                node["replicas"] = max(2, int(params.get("replicas", node["replicas"] + 1)))
+                node["replicas"] = max(2, _parse_int(params.get("replicas"), node["replicas"] + 1, "replicas"))
                 node["p95_ms"] = max(12, round(node["p95_ms"] * 0.72))
                 node["error_rate"] = round(node["error_rate"] * 0.5, 4)
                 node["health"] = "healthy"
@@ -882,30 +906,48 @@ class CortexApiHandler(BaseHTTPRequestHandler):
 
         if path == "/api/optimizer":
             mode = str(body.get("mode") or "balanced")
-            cur_rep = int(body.get("current_replicas") or 4)
-            rps = int(body.get("forecast_rps") or 1950)
+            try:
+                cur_rep = _parse_int(body.get("current_replicas"), 4, "current_replicas", minimum=1)
+                rps = _parse_int(body.get("forecast_rps"), 1950, "forecast_rps", minimum=0)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 400)
+                return
             self._send_json(self._build_optimization(mode, cur_rep, rps))
             return
 
         if path == "/api/twin/simulate":
             action_type = str(body.get("action_type") or "scale_service")
             params = body.get("params") if isinstance(body.get("params"), dict) else {}
-            with self.state.lock:
-                self._send_json(self._simulate_twin(action_type, params))
+            try:
+                with self.state.lock:
+                    result = self._simulate_twin(action_type, params)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 400)
+                return
+            self._send_json(result)
             return
 
         if path == "/api/topology/blast-radius":
             action_type = str(body.get("action_type") or "scale_service")
             params = body.get("params") if isinstance(body.get("params"), dict) else {}
-            with self.state.lock:
-                self._send_json(self.state.compute_blast_radius(action_type, params))
+            try:
+                with self.state.lock:
+                    result = self.state.compute_blast_radius(action_type, params)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 400)
+                return
+            self._send_json(result)
             return
 
         if path == "/api/v1/evidence/retrieve":
             query = str(body.get("query") or "")
             context = body.get("context") if isinstance(body.get("context"), dict) else {}
             options = body.get("options") if isinstance(body.get("options"), dict) else {}
-            top_k = int(options.get("top_k") or 5)
+            try:
+                top_k = _parse_int(options.get("top_k"), 5, "top_k")
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 400)
+                return
             self._send_json(self._retrieve_evidence(query, context, top_k))
             return
 
@@ -916,8 +958,12 @@ class CortexApiHandler(BaseHTTPRequestHandler):
                 return
             params = body.get("params") if isinstance(body.get("params"), dict) else {}
             actor = str(body.get("actor") or "console-operator")
-            with self.state.lock:
-                res = self.state.execute_tool_action(action_type, params, actor, correlation_id)
+            try:
+                with self.state.lock:
+                    res = self.state.execute_tool_action(action_type, params, actor, correlation_id)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, 400)
+                return
             self._send_json(res)
             return
 
@@ -1013,7 +1059,7 @@ class CortexApiHandler(BaseHTTPRequestHandler):
                 "rule": rule,
                 "component": component,
                 "message": str(body.get("message") or "").strip(),
-                "line": body.get("line") if isinstance(body.get("line"), int) else None,
+                "line": body.get("line") if isinstance(body.get("line"), int) and not isinstance(body.get("line"), bool) else None,
                 "repository": body.get("repository"),
                 "key": body.get("key"),
                 "source_fingerprint": body.get("source_fingerprint"),
