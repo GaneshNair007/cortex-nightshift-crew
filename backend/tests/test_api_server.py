@@ -234,3 +234,415 @@ def test_approval_cannot_be_double_resolved(live_api_server):
     assert status == 409
     assert second["status"] == "already_resolved"
     assert second["current_status"] == "rejected"
+
+
+def _http_raw(
+    base_url: str,
+    path: str,
+    method: str = "POST",
+    data: bytes | None = None,
+    headers: Dict[str, str] | None = None,
+) -> Tuple[int, Dict[str, str], Dict[str, Any], str]:
+    req_headers = {"Accept": "application/json"}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(f"{base_url}{path}", data=data, headers=req_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, dict(resp.headers), (json.loads(raw) if raw else {}), raw
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8")
+        return exc.code, dict(exc.headers), (json.loads(raw) if raw else {}), raw
+
+
+def test_send_json_lossless_html_escape_round_trip_and_csp(live_api_server):
+    base_url, _, _ = live_api_server
+    payload_reason = "<script>alert('x')</script> & &lt; &gt; &amp; &quot; &#x27; \" \\ \u2028 end"
+    status, headers, parsed, raw = _http_raw(
+        base_url,
+        "/api/cortex/kill-switch",
+        data=json.dumps({"engaged": False, "reason": payload_reason}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    assert status == 200
+    assert headers.get("X-Content-Type-Options") == "nosniff"
+    assert headers.get("Content-Security-Policy") == "default-src 'none'; frame-ancestors 'none'"
+    assert "<" not in raw and ">" not in raw and "&" not in raw and "'" not in raw
+    assert parsed["reason"] == payload_reason
+
+
+def test_operator_auth_and_request_body_validation(live_api_server, monkeypatch: pytest.MonkeyPatch):
+    base_url, _, _ = live_api_server
+    monkeypatch.setenv("CORTEX_OPERATOR_TOKEN", "secret-test-token")
+
+    status, _, body, _ = _http_raw(base_url, "/api/events/clear", data=b"{}")
+    assert status == 401
+    assert "required" in body["error"].lower()
+
+    status, _, body, _ = _http_raw(
+        base_url,
+        "/api/events/clear",
+        data=b"{}",
+        headers={"Authorization": "Bearer wrong-token"},
+    )
+    assert status == 401
+    assert "invalid" in body["error"].lower()
+
+    auth_headers = {"Authorization": "Bearer secret-test-token", "Content-Type": "application/json"}
+    status, _, _, _ = _http_raw(
+        base_url,
+        "/api/events/clear",
+        data=b"",
+        headers={**auth_headers, "Content-Length": "abc"},
+    )
+    assert status == 400
+
+    status, _, body, _ = _http_raw(
+        base_url,
+        "/api/events/clear",
+        data=b"",
+        headers={**auth_headers, "Content-Length": str(1_048_577)},
+    )
+    assert status == 413
+    assert "1 MB" in body["error"]
+
+    status, _, _, _ = _http_raw(base_url, "/api/events/clear", data=b"{not-json", headers=auth_headers)
+    assert status == 400
+
+    status, _, _, _ = _http_raw(base_url, "/api/events/clear", data=b"[]", headers=auth_headers)
+    assert status == 400
+
+    status, _, body, _ = _http_raw(base_url, "/api/events/clear", data=b"   ", headers=auth_headers)
+    assert status == 200
+    assert body["status"] == "success"
+
+    status, _, body, _ = _http_raw(base_url, "/api/events/clear", data=b"", headers=auth_headers)
+    assert status == 200
+    assert body["cleared"] == 0
+
+
+def test_get_control_plane_endpoints(live_api_server):
+    base_url, server, _ = live_api_server
+
+    status, _, llm = _http_json(base_url, "/api/v1/llm/status")
+    assert status == 200 and llm["deterministic_safety"] == "ONLINE"
+
+    status, _, topo = _http_json(base_url, "/api/topology")
+    assert status == 200 and len(topo["nodes"]) > 0 and len(topo["edges"]) > 0
+
+    status, _, slo = _http_json(base_url, "/api/slo/summary")
+    assert status == 200 and isinstance(slo["overall_within_target"], bool)
+
+    status, _, inc_all = _http_json(base_url, "/api/incidents")
+    status2, _, inc_closed = _http_json(base_url, "/api/incidents?status=CLOSED")
+    assert status == 200 and len(inc_all["incidents"]) >= 2
+    assert status2 == 200 and inc_closed["incidents"] == []
+
+    status, _, ops = _http_json(base_url, "/api/operations")
+    assert status == 200 and len(ops["operations"]) >= 1
+
+    status, _, events = _http_json(base_url, "/api/events/list")
+    assert status == 200 and events["count"] == len(events["events"])
+
+    status, _, policies = _http_json(base_url, "/api/cortex/policies")
+    assert status == 200 and any(p["code"] == "POL-001" for p in policies["policies"])
+
+    status, _, ledger = _http_json(base_url, "/api/audit/ledger")
+    assert status == 200 and ledger["integrity"]["valid"] is True
+
+    status, _, audit_logs = _http_json(base_url, "/api/logs/audit")
+    assert status == 200 and audit_logs["count"] == ledger["count"]
+
+    status, _, forecast_ok = _http_json(base_url, "/api/forecast?horizon=15")
+    status_bad, _, forecast_bad = _http_json(base_url, "/api/forecast?horizon=notanint")
+    assert status == 200 and forecast_ok["prediction"]["model_metadata"]["horizon_minutes"] == 15
+    assert status_bad == 200 and forecast_bad["prediction"]["model_metadata"]["horizon_minutes"] == 30
+
+    status, _, exps = _http_json(base_url, "/api/chaos/experiments")
+    assert status == 200 and exps["experiments"] == []
+
+    status, _, bench = _http_json(base_url, "/api/evaluation/benchmark")
+    assert status == 200 and bench["status"] == "completed"
+
+    # Trigger expiry sweep in GET /api/cortex/approvals
+    server.cortex_state.approvals.append({
+        "approval_id": "APR-EXPIRED-GET",
+        "action_type": "scale_service",
+        "params": {"target": "order-service"},
+        "risk_score": 50,
+        "created_at": 1,
+        "ttl_seconds": 10,
+        "status": "pending",
+    })
+    status, _, approvals = _http_json(base_url, "/api/cortex/approvals")
+    assert status == 200 and approvals["pending_approvals"] == []
+    assert server.cortex_state.approvals[-1]["status"] == "expired"
+
+
+def test_events_autonomy_kill_switch_and_404_post(live_api_server):
+    base_url, _, _ = live_api_server
+
+    status, _, _ = _http_json(base_url, "/api/events/emit", method="POST", body={"type": "operator_note", "payload": {"message": "  "}})
+    assert status == 400
+
+    status, _, emitted = _http_json(base_url, "/api/events/emit", method="POST", body={"type": "operator_note", "payload": {"message": "Shift started"}})
+    assert status == 200 and emitted["event"]["type"] == "operator_note"
+
+    status, _, _ = _http_json(base_url, "/api/cortex/autonomy", method="POST", body={"level": True})
+    assert status == 400
+    status, _, _ = _http_json(base_url, "/api/cortex/autonomy", method="POST", body={"level": 4})
+    assert status == 400
+    status, _, auto = _http_json(base_url, "/api/cortex/autonomy", method="POST", body={"level": 3})
+    assert status == 200 and auto["autonomy_level"] == 3
+
+    status, _, _ = _http_json(base_url, "/api/cortex/kill-switch", method="POST", body={"engaged": "yes"})
+    assert status == 400
+
+    status, _, missing = _http_json(base_url, "/api/unknown-post-route", method="POST", body={})
+    assert status == 404 and missing["error"] == "Not found"
+
+
+def test_approvals_resolve_paths_and_policy_blocks(live_api_server):
+    base_url, server, _ = live_api_server
+
+    status, _, _ = _http_json(base_url, "/api/cortex/approvals/resolve", method="POST", body={"approval_id": ""})
+    assert status == 400
+
+    status, _, missing = _http_json(
+        base_url,
+        "/api/cortex/approvals/resolve",
+        method="POST",
+        body={"approval_id": "APR-NOPE", "approved": True, "approver": "qa"},
+    )
+    assert status == 404 and missing["status"] == "not_found"
+
+    # Expired approval on resolve
+    server.cortex_state.approvals.append({
+        "approval_id": "APR-OLD",
+        "action_type": "scale_service",
+        "params": {"target": "payment-api"},
+        "risk_score": 40,
+        "created_at": 1,
+        "ttl_seconds": 10,
+        "status": "pending",
+    })
+    status, _, exp_res = _http_json(
+        base_url,
+        "/api/cortex/approvals/resolve",
+        method="POST",
+        body={"approval_id": "APR-OLD", "approved": True, "approver": "qa"},
+    )
+    assert status == 409 and exp_res["status"] == "expired"
+
+    # High blast-radius approval blocked by kill switch, then approved after release
+    status, _, _ = _http_json(base_url, "/api/tools/action", method="POST", body={})
+    assert status == 400
+
+    status, _, pol1 = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "restart_database", "params": {"target": "user-profile-db"}},
+    )
+    assert status == 200 and pol1["decision"] == "BLOCKED_POL_001"
+
+    status, _, pol3 = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "scale_service", "params": {"target": "order-service", "replicas": 1}},
+    )
+    assert status == 200 and pol3["decision"] == "BLOCKED_POL_003"
+
+    status, _, pol2 = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "restart_service", "params": {"target": "api-gateway"}},
+    )
+    assert status == 200 and pol2["decision"] == "APPROVAL_REQUIRED_POL_002"
+    approval_id = pol2["approval_id"]
+
+    _http_json(base_url, "/api/cortex/kill-switch", method="POST", body={"engaged": True, "reason": "drill"})
+    status, _, blocked_ks = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "scale_service", "params": {"target": "order-service", "replicas": 4}},
+    )
+    assert status == 200 and blocked_ks["status"] == "blocked_kill_switch"
+
+    status, _, resolve_ks = _http_json(
+        base_url,
+        "/api/cortex/approvals/resolve",
+        method="POST",
+        body={"approval_id": approval_id, "approved": True, "approver": "qa"},
+    )
+    assert status == 409 and resolve_ks["status"] == "blocked_kill_switch"
+
+    _http_json(base_url, "/api/cortex/kill-switch", method="POST", body={"engaged": False, "reason": "clear"})
+    status, _, approved = _http_json(
+        base_url,
+        "/api/cortex/approvals/resolve",
+        method="POST",
+        body={"approval_id": approval_id, "approved": True, "approver": "qa"},
+    )
+    assert status == 200 and approved["status"] == "approved"
+    assert approved["execution_result"]["status"] == "executed"
+
+    # Direct allowed executions for scale_service and restart_service
+    status, _, scaled = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "scale_service", "params": {"target": "order-service", "replicas": 5}},
+    )
+    assert status == 200 and scaled["status"] == "executed"
+    status, _, restarted = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "restart_service", "params": {"target": "notification-service"}},
+    )
+    assert status == 200 and restarted["status"] == "executed"
+
+
+def test_simulation_optimizer_evidence_chaos_pipeline_and_triage(live_api_server):
+    base_url, _, _ = live_api_server
+
+    status, _, opt = _http_json(
+        base_url,
+        "/api/optimizer",
+        method="POST",
+        body={"mode": "reliability", "current_replicas": 3, "forecast_rps": 2200},
+    )
+    assert status == 200 and opt["mode"] == "reliability" and len(opt["candidates"]) == 7
+
+    status, _, sim = _http_json(
+        base_url,
+        "/api/twin/simulate",
+        method="POST",
+        body={"action_type": "restart_database", "params": {"target": "user-profile-db"}},
+    )
+    assert status == 200 and sim["reversibility"] == "disruptive_outage"
+
+    status, _, blast = _http_json(
+        base_url,
+        "/api/topology/blast-radius",
+        method="POST",
+        body={"action_type": "scale_service", "params": {"target": "order-service", "replicas": 1}},
+    )
+    assert status == 200 and blast["risk_level"] in ("HIGH", "CRITICAL")
+
+    status, _, evidence = _http_json(
+        base_url,
+        "/api/v1/evidence/retrieve",
+        method="POST",
+        body={
+            "query": "payment latency",
+            "context": {
+                "service": "payment-api",
+                "environment": "production",
+                "unexpected": "<script>alert(1)</script>",
+            },
+            "options": {"top_k": 2},
+        },
+    )
+    assert status == 200 and len(evidence["results"]) == 2
+    assert evidence["filters_applied"] == {"service": "payment-api", "environment": "production"}
+
+    status, _, bench = _http_json(base_url, "/api/evaluation/benchmark", method="POST", body={})
+    assert status == 200 and bench["status"] == "completed"
+
+    # Chaos validation, injection, kill-switch block, and clear
+    status, _, _ = _http_json(base_url, "/api/chaos/inject", method="POST", body={"fault_type": "latency"})
+    assert status == 400
+    status, _, _ = _http_json(base_url, "/api/chaos/inject", method="POST", body={"fault_type": "latency", "target_service": "no-such-svc"})
+    assert status == 400
+    status, _, inj = _http_json(base_url, "/api/chaos/inject", method="POST", body={"fault_type": "pod_crash", "target_service": "order-service"})
+    assert status == 200 and inj["status"] == "injected"
+    status, _, clr = _http_json(base_url, "/api/chaos/clear", method="POST", body={"target_service": "order-service"})
+    assert status == 200 and clr["status"] == "cleared"
+
+    _http_json(base_url, "/api/cortex/kill-switch", method="POST", body={"engaged": True, "reason": "freeze"})
+    status, _, ks_chaos = _http_json(base_url, "/api/chaos/inject", method="POST", body={"fault_type": "latency", "target_service": "order-service"})
+    assert status == 409 and ks_chaos["status"] == "blocked_kill_switch"
+    _http_json(base_url, "/api/cortex/kill-switch", method="POST", body={"engaged": False, "reason": "resume"})
+
+    # Pipeline safe & dangerous
+    status, _, pipe_ok = _http_json(base_url, "/api/pipeline/run", method="POST", body={"service": "order-service", "simulate_dangerous": False})
+    assert status == 200 and pipe_ok["status"] == "completed"
+    status, _, pipe_blk = _http_json(base_url, "/api/pipeline/run", method="POST", body={"service": "payment-api", "simulate_dangerous": True})
+    assert status == 200 and pipe_blk["status"] == "blocked"
+
+    # Triage error, CRITICAL (blocked), HIGH (deferred), duplicate (existing), and report with populated ledger
+    status, _, _ = _http_json(base_url, "/api/nightshift/triage", method="POST", body={"rule": ""})
+    assert status == 400
+    status, _, crit = _http_json(
+        base_url,
+        "/api/nightshift/triage",
+        method="POST",
+        body={"rule": "python:S100", "component": "proj:backend/cortex/policies.py", "message": "Policy check", "line": 10},
+    )
+    assert status == 200 and crit["issue"]["risk"] == "CRITICAL" and crit["issue"]["status"] == "blocked"
+    status, _, dup = _http_json(
+        base_url,
+        "/api/nightshift/triage",
+        method="POST",
+        body={"rule": "python:S100", "component": "proj:backend/cortex/policies.py", "message": "Policy check", "line": 10},
+    )
+    assert status == 200 and dup["status"] == "existing"
+    status, _, high = _http_json(
+        base_url,
+        "/api/nightshift/triage",
+        method="POST",
+        body={"rule": "yaml:S200", "component": "proj:.github/workflows/ci.yml", "message": "CI workflow", "line": 12},
+    )
+    assert status == 200 and high["issue"]["risk"] == "HIGH" and high["issue"]["status"] == "deferred"
+
+    status, _, report = _http_json(base_url, "/api/nightshift/report")
+    assert status == 200 and len(report["findings"]) >= 2
+
+
+def test_state_ledger_integrity_and_bounded_buffer():
+    from backend.nightshift import api_server
+
+    items = [1, 2]
+    api_server._append_bounded(items, 3, 2)
+    assert items == [2, 3]
+
+    state = api_server.CortexServerState()
+    state.ledger.clear()
+    assert state.verify_ledger()["total_events"] == 0
+
+    state.append_ledger("evt_a", "tester", "c1", {"k": 1})
+    state.append_ledger("evt_b", "tester", "c2", {"k": 2})
+    assert state.verify_ledger()["valid"] is True
+
+    state.ledger[1]["previous_hash"] = "deadbeef"
+    res = state.verify_ledger()
+    assert res["valid"] is False and "chain break" in res["reason"]
+
+    state.ledger[1]["previous_hash"] = state.ledger[0]["hash"]
+    state.ledger[1]["payload"]["k"] = 999
+    res2 = state.verify_ledger()
+    assert res2["valid"] is False and "digest mismatch" in res2["reason"]
+
+
+def test_main_starts_and_closes_server_on_interrupt(monkeypatch: pytest.MonkeyPatch):
+    from backend.nightshift import api_server
+
+    closed = {"called": False}
+
+    class FakeServer:
+        def serve_forever(self) -> None:
+            raise KeyboardInterrupt
+
+        def server_close(self) -> None:
+            closed["called"] = True
+
+    monkeypatch.setattr("sys.argv", ["api_server.py", "--host", "127.0.0.1", "--port", "9999"])
+    monkeypatch.setattr(api_server, "create_server", lambda host, port: FakeServer())
+    api_server.main()
+    assert closed["called"] is True

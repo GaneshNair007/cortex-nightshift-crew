@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import html
 import json
 import os
 import threading
@@ -508,16 +509,23 @@ class CortexApiHandler(BaseHTTPRequestHandler):
         return self.server.cortex_state  # type: ignore[attr-defined]
 
     def _send_json(self, payload: Any, status: int = 200) -> None:
-        raw_json = (
-            json.dumps(payload, ensure_ascii=True)
-            .replace("<", "\\u003c")
-            .replace(">", "\\u003e")
-            .replace("&", "\\u0026")
+        raw_json = json.dumps(payload, ensure_ascii=True)
+        # Sanitize via stdlib html.escape and map entities to JSON unicode escapes
+        # (keeping '"' for JSON syntax). Because html.escape escapes '&' first,
+        # mapping '&amp;' last is lossless for literal entity strings in payloads.
+        escaped_json = (
+            html.escape(raw_json, quote=True)
+            .replace("&lt;", "\\u003c")
+            .replace("&gt;", "\\u003e")
+            .replace("&#x27;", "\\u0027")
+            .replace("&quot;", '"')
+            .replace("&amp;", "\\u0026")
         )
-        encoded = raw_json.encode("utf-8")
+        encoded = escaped_json.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Cortex-Runtime", "python-stdlib")
         for key, value in CORS_HEADERS.items():
@@ -1192,6 +1200,11 @@ class CortexApiHandler(BaseHTTPRequestHandler):
             score = round(min(0.99, 0.25 + (matches / max(1, len(terms))) * 0.55 + (0.2 if context.get("service") == doc["service"] else 0.0)), 3)
             scored.append({**doc, "score": score, "final_score": score, "text": doc["content"], "semantic_score": 0})
         scored.sort(key=lambda d: d["score"], reverse=True)
+        filters_applied = {
+            key: val
+            for key in ("service", "environment", "failure_mode")
+            if isinstance((val := context.get(key)), str) and val
+        }
         return {
             "status": "OK",
             "incident_id": f"INC-QRY-{uuid.uuid4().hex[:8]}",
@@ -1201,7 +1214,7 @@ class CortexApiHandler(BaseHTTPRequestHandler):
             "retrieval_time_ms": 2,
             "semantic_available": False,
             "relaxed_filters": [],
-            "filters_applied": context,
+            "filters_applied": filters_applied,
             "warnings": ["Semantic vector embeddings unavailable in stdlib HTTP server."],
             "results": scored[: max(1, min(20, top_k))],
         }

@@ -3,7 +3,7 @@ export function planResume(rows, schedule, now) {
   // Helper to safely parse dates
   const parseDate = (s) => {
     const t = Date.parse(s);
-    return isNaN(t) ? null : t;
+    return Number.isNaN(t) ? null : t;
   };
 
   // Initialise result fields
