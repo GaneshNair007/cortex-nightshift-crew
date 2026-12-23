@@ -65,7 +65,8 @@ export interface GeminiCallFailure {
 
 export type GeminiCallResult = GeminiCallSuccess | GeminiCallFailure;
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest";
+const FALLBACK_GEMINI_MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const GEMINI_MODEL_PATTERN = /^gemini-[a-z0-9.-]+$/i;
 const DEFAULT_TIMEOUT_MS = 8000;
 
@@ -175,8 +176,11 @@ export async function callGeminiWithFailover(
     };
   }
 
-  const model = resolveGeminiModel(env);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const primaryModel = resolveGeminiModel(env);
+  const candidateModels = [
+    primaryModel,
+    ...FALLBACK_GEMINI_MODELS.filter((m) => m !== primaryModel),
+  ];
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxOutputTokens = options?.maxOutputTokens ?? 160;
   const startedAll = Date.now();
@@ -184,79 +188,89 @@ export async function callGeminiWithFailover(
 
   let lastCategory: LlmErrorCategory = "upstream_error";
   let lastStatus: number | null = null;
+  let keysTried = 0;
 
   for (let attempt = 0; attempt < keys.length; attempt += 1) {
     const idx = (startIdx + attempt) % keys.length;
     const apiKey = keys[idx];
-    const callStarted = Date.now();
+    keysTried += 1;
 
-    try {
-      const response = await fetcher(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            maxOutputTokens,
-            temperature: 0.2,
+    for (const model of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const callStarted = Date.now();
+
+      try {
+        const response = await fetcher(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
           },
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              maxOutputTokens,
+              temperature: 0.2,
+            },
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
 
-      if (!response.ok) {
-        lastStatus = response.status;
-        lastCategory = classifyHttpStatus(response.status);
-        // Drain response body safely without inspecting/echoing secrets.
-        await response.body?.cancel().catch(() => undefined);
-        continue;
+        if (!response.ok) {
+          lastStatus = response.status;
+          lastCategory = classifyHttpStatus(response.status);
+          await response.body?.cancel().catch(() => undefined);
+          // Only try another model alias on model-not-found (404) or transient overload (503).
+          if (response.status === 404 || response.status === 503) {
+            continue;
+          }
+          break;
+        }
+
+        const data: unknown = await response.json();
+        const text = extractCandidateText(data);
+        if (!text) {
+          lastStatus = response.status;
+          lastCategory = "empty_response";
+          break;
+        }
+
+        const latencyMs = Math.max(1, Date.now() - callStarted);
+        const usedFallback = attempt > 0 || model !== primaryModel;
+        runtime.active_provider = "gemini";
+        runtime.active_model = model;
+        runtime.status = "HEALTHY";
+        runtime.fallback_used = usedFallback;
+        runtime.latency_ms = latencyMs;
+        runtime.last_call = {
+          provider: "gemini",
+          model,
+          fallback_used: usedFallback,
+          completed_at: Math.floor(Date.now() / 1000),
+          latency_ms: latencyMs,
+          key_slot: idx + 1,
+        };
+        runtime.last_error_category = null;
+        runtime.last_error_http_status = null;
+        runtime.next_key_index = idx;
+        runtime.total_successes += 1;
+
+        return {
+          ok: true,
+          text,
+          provider: "gemini",
+          model,
+          latency_ms: latencyMs,
+          key_slot: idx + 1,
+          keys_tried: keysTried,
+          fallback_used: usedFallback,
+          error_category: null,
+        };
+      } catch {
+        lastStatus = null;
+        lastCategory = "upstream_error";
+        break;
       }
-
-      const data: unknown = await response.json();
-      const text = extractCandidateText(data);
-      if (!text) {
-        lastStatus = response.status;
-        lastCategory = "empty_response";
-        continue;
-      }
-
-      const latencyMs = Math.max(1, Date.now() - callStarted);
-      const usedFallback = attempt > 0;
-      runtime.active_provider = "gemini";
-      runtime.active_model = model;
-      runtime.status = "HEALTHY";
-      runtime.fallback_used = usedFallback;
-      runtime.latency_ms = latencyMs;
-      runtime.last_call = {
-        provider: "gemini",
-        model,
-        fallback_used: usedFallback,
-        completed_at: Math.floor(Date.now() / 1000),
-        latency_ms: latencyMs,
-        key_slot: idx + 1,
-      };
-      runtime.last_error_category = null;
-      runtime.last_error_http_status = null;
-      runtime.next_key_index = idx;
-      runtime.total_successes += 1;
-
-      return {
-        ok: true,
-        text,
-        provider: "gemini",
-        model,
-        latency_ms: latencyMs,
-        key_slot: idx + 1,
-        keys_tried: attempt + 1,
-        fallback_used: usedFallback,
-        error_category: null,
-      };
-    } catch {
-      lastStatus = null;
-      lastCategory = "upstream_error";
     }
   }
 
