@@ -13,6 +13,7 @@ import hmac
 import html
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -54,11 +55,30 @@ MAX_INCIDENTS = 100
 MAX_APPROVALS = 100
 MAX_EXPERIMENTS = 50
 
-CORS_HEADERS: Dict[str, str] = {
-    "Access-Control-Allow-Origin": "*",
+DEFAULT_ALLOWED_ORIGIN = "https://cortex.nairganesh134.workers.dev"
+BASE_CORS_HEADERS: Dict[str, str] = {
+    "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Correlation-ID",
 }
+_LOCAL_DEV_ORIGIN_RE = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$", re.IGNORECASE)
+
+
+def _parse_csv_origins(raw: str) -> List[str]:
+    return [item.strip() for item in raw.split(",") if item.strip() and item.strip() != "*"]
+
+
+def _is_origin_allowed(origin: str) -> bool:
+    allowlist = {
+        DEFAULT_ALLOWED_ORIGIN,
+        *_parse_csv_origins(os.getenv("CORTEX_ALLOWED_ORIGINS", "")),
+        *_parse_csv_origins(os.getenv("CORTEX_DEV_ORIGINS", "")),
+    }
+    if origin in allowlist:
+        return True
+    if os.getenv("CORTEX_ALLOW_LOCAL_DEV", "").strip().lower() == "true":
+        return bool(_LOCAL_DEV_ORIGIN_RE.match(origin))
+    return False
 
 BASELINE_NODES: List[Dict[str, Any]] = [
     {"id": "ingress-controller", "name": "ingress-controller", "tier": "edge", "health": "healthy", "replicas": 3, "rps": 1840, "p95_ms": 28, "error_rate": 0.001, "slo_ms": 80, "region": "us-east-1", "criticality": 0.95, "is_stateful": False},
@@ -532,6 +552,16 @@ class CortexApiHandler(BaseHTTPRequestHandler):
     def state(self) -> CortexServerState:
         return self.server.cortex_state  # type: ignore[attr-defined]
 
+    def _cors_headers(self) -> tuple[Dict[str, str], bool, bool]:
+        headers = dict(BASE_CORS_HEADERS)
+        raw_origin = (self.headers.get("Origin") or "").strip()
+        if not raw_origin:
+            return headers, False, True
+        allowed = _is_origin_allowed(raw_origin)
+        if allowed:
+            headers["Access-Control-Allow-Origin"] = raw_origin
+        return headers, True, allowed
+
     def _send_json(self, payload: Any, status: int = 200) -> None:
         raw_json = json.dumps(payload, ensure_ascii=True)
         # Sanitize via stdlib html.escape and map entities to JSON unicode escapes
@@ -546,13 +576,14 @@ class CortexApiHandler(BaseHTTPRequestHandler):
             .replace("&amp;", "\\u0026")
         )
         encoded = escaped_json.encode("utf-8")
+        cors_headers, _, _ = self._cors_headers()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Cortex-Runtime", "python-stdlib")
-        for key, value in CORS_HEADERS.items():
+        for key, value in cors_headers.items():
             self.send_header(key, value)
         self.send_header("Content-Length", str(len(encoded)))
         self.end_headers()
@@ -561,7 +592,8 @@ class CortexApiHandler(BaseHTTPRequestHandler):
     def _require_operator_auth(self) -> bool:
         expected = os.getenv("CORTEX_OPERATOR_TOKEN", "").strip()
         if not expected:
-            return True
+            self._send_json({"error": "Operator authentication is not configured."}, 503)
+            return False
         auth = self.headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
             self._send_json({"error": "Operator authentication required."}, 401)
@@ -582,10 +614,13 @@ class CortexApiHandler(BaseHTTPRequestHandler):
         except ValueError:
             self._send_json({"error": "Invalid Content-Length."}, 400)
             return None
+        if length < 0:
+            self._send_json({"error": "Invalid Content-Length."}, 400)
+            return None
         if length > 1_048_576:
             self._send_json({"error": "Request body exceeds 1 MB limit."}, 413)
             return None
-        if length <= 0:
+        if length == 0:
             return {}
         raw = self.rfile.read(length).decode("utf-8", errors="replace")
         if not raw.strip():
@@ -601,8 +636,12 @@ class CortexApiHandler(BaseHTTPRequestHandler):
         return parsed
 
     def do_OPTIONS(self) -> None:  # noqa: N802
+        cors_headers, origin_present, origin_allowed = self._cors_headers()
+        if origin_present and not origin_allowed:
+            self._send_json({"error": "CORS origin not allowed."}, 403)
+            return
         self.send_response(204)
-        for key, value in CORS_HEADERS.items():
+        for key, value in cors_headers.items():
             self.send_header(key, value)
         self.send_header("Content-Length", "0")
         self.end_headers()

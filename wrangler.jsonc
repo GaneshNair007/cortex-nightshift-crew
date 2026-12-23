@@ -11,6 +11,13 @@
     "SONAR_HOST_URL": "https://sonarcloud.io",
     "SONAR_PROJECT_KEY": "GaneshNair007_cortex-nightshift-crew"
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cortex-nightshift-db",
+      "database_id": "5e619a18-5b53-454c-8b93-8d0e57cc4f31"
+    }
+  ],
   "assets": {
     "directory": "./frontend/dist",
     "binding": "ASSETS",
