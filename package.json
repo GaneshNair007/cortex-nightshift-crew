@@ -10,8 +10,8 @@
   "scripts": {
     "verify-log": "node dist/verify-log.js",
     "pretest": "npm run build",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc && node scripts/build-frontend.mjs",
+    "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json --noEmit && tsc -p frontend/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage && npm run coverage:runtime",
     "report:html": "node dist/cli.js",

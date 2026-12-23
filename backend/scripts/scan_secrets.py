@@ -25,6 +25,8 @@ IGNORED_DIRS: frozenset[str] = frozenset(
         "htmlcov",
         "dist",
         "build",
+        ".wrangler",
+        ".wrangler-dry-run",
         ".mypy_cache",
         ".ruff_cache",
     }

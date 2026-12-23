@@ -15,6 +15,10 @@ state/
 .omega/
 nightshift/omega/.omega/
 dist/
+frontend/node_modules/
+frontend/dist/
+.wrangler/
+.wrangler-dry-run/
 coverage/
 nightshift/omega/coverage/
 htmlcov/
