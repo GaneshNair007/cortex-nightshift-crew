@@ -32,7 +32,7 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
 
       - name: Run Python tests with coverage
-        run: python -m pytest backend/tests/test_nightshift.py --cov=backend --cov-report=xml:coverage.xml -v
+        run: python -m pytest backend/tests/ --cov=backend --cov-report=xml:coverage.xml -v
 
       - name: Run secret scanner
         run: python -m backend.scripts.scan_secrets
@@ -60,6 +60,7 @@ jobs:
           npm ci --ignore-scripts
           npm run typecheck
           npm test
+          node --test src/recovery.test.mjs
           node --test test/sonar-review.test.mjs
           npm run coverage
           npm run dry-run
