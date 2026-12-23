@@ -35,7 +35,7 @@ export function handoff(rows) {
       const unknown = Array.isArray(row.unknown) ? row.unknown.map(String) : [];
       for (const name of unknown) missingScripts.add(name);
       if (row.fingerprint && unknown.length) {
-        const findingKey = `${row.fingerprint}:${[...new Set(unknown)].sort().join(',')}`;
+        const findingKey = `${row.fingerprint}:${[...new Set(unknown)].sort((a, b) => a.localeCompare(b)).join(',')}`;
         if (seenFindings.has(findingKey)) repeats += 1;
         else seenFindings.add(findingKey);
       }
@@ -73,7 +73,7 @@ export function handoff(rows) {
   ];
 
   if (missingScripts.size > 0) {
-    lines.push(`- Missing documented scripts: ${[...missingScripts].sort().map(esc).join(', ')}`);
+    lines.push(`- Missing documented scripts: ${[...missingScripts].sort((a, b) => a.localeCompare(b)).map(esc).join(', ')}`);
   }
   if (scriptLocations.size > 0) {
     lines.push('', '## Script Locations', '| Script | Line |', '| --- | --- |');

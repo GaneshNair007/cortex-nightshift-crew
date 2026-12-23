@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 export function claim(root, repository, fingerprint, missing) {
-  const uniq = Array.from(new Set(Array.isArray(missing) ? missing.map(String) : [])).sort();
+  const uniq = Array.from(new Set(Array.isArray(missing) ? missing.map(String) : [])).sort((a, b) => a.localeCompare(b));
   const key = crypto
     .createHash('sha256')
     .update(JSON.stringify([String(repository), String(fingerprint), uniq]))
