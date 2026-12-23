@@ -150,7 +150,7 @@ export interface LifecycleState {
 
 const DEFAULT_PROJECT_KEY = "GaneshNair007_cortex-nightshift-crew";
 const DEFAULT_HOST_URL = "https://sonarcloud.io";
-const DEFAULT_ALLOWED_TOOLS = ["read_slice", "apply_patch", "write_file", "list_dir", "grep"] as const;
+const DEFAULT_ALLOWED_TOOLS = ["read_slice", "write_file"] as const;
 const SESSION_RE = /^sess_[a-f0-9]+$/i;
 const SHA40_RE = /^[a-f0-9]{40}$/i;
 const SENSITIVE_ENV = new Set([
@@ -531,7 +531,7 @@ function defaultRunCmd(cmd: string[], cwd: string): CmdResult {
 
 function defaultTirionExecutor(options: TirionInvocationOptions) {
   return async (prompt: string, worktreeDir: string): Promise<TirionResult> => {
-    const args: string[] = [];
+    const args: string[] = ["-C", worktreeDir];
     if (options.profile) args.push("--build-provider-profile", options.profile);
     if (options.model) args.push("--build-base-model", options.model);
     if (options.instructionsFile && existsSync(options.instructionsFile)) {

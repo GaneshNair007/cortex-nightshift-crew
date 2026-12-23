@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_ALLOWED_TOOLS = ("read_slice", "apply_patch", "write_file", "list_dir", "grep")
+DEFAULT_ALLOWED_TOOLS = ("read_slice", "write_file")
 SESSION_ID_RE = re.compile(r"^sess_[a-f0-9]+$", flags=re.IGNORECASE)
 _SENSITIVE_ENV = {
     "SONAR_TOKEN",
@@ -134,7 +134,7 @@ def run_tirion_prompt(
         return {"executed": False, "status": "invalid_prompt", "reason": str(exc)}
 
     work_dir = (cwd or REPO_ROOT).resolve()
-    cmd = [tirion_bin]
+    cmd = [tirion_bin, "-C", str(work_dir)]
     profile = os.getenv("TIRION_PROVIDER_PROFILE", "").strip()
     model = os.getenv("TIRION_BASE_MODEL", "").strip()
     if profile and all(c.isalnum() or c in "._-" for c in profile):
