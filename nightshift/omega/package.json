@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "start": "tsx src/nightshift-team.ts",
     "dry-run": "tsx src/nightshift-team.ts --dry-run",
-    "test": "node --test test/**/*.test.ts",
-    "coverage": "node -e \"import('node:fs').then(fs=>fs.mkdirSync('coverage',{recursive:true}))\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-include=\"src/**/*.ts\" test/**/*.test.ts && node normalize-coverage.mjs"
+    "test": "node --test test/**/*.test.ts test/handoff-ledger.test.mjs",
+    "coverage": "node -e \"import('node:fs').then(fs=>fs.mkdirSync('coverage',{recursive:true}))\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-include=\"src/**/*.ts\" --test-coverage-include=\"src/handoff.mjs\" --test-coverage-include=\"src/ledger.mjs\" test/**/*.test.ts test/handoff-ledger.test.mjs && node normalize-coverage.mjs"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.7.0",
