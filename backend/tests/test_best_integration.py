@@ -140,3 +140,107 @@ def test_remediation_verifies_exact_pr_sha_and_persists_ledger_metadata(tmp_path
     assert saved_cp["tirion_session_id"] == "sess_abc123def456"
     assert saved_cp["candidate_sha"] == SHA
     assert saved_cp["sonar_analysis_id"] == "an-99"
+
+
+def test_remediation_covers_errors_secrets_and_sonar_verdicts(tmp_path: Path):
+    def make_cmd(fail_step=None, sha=SHA):
+        def fake_cmd(cmd, cwd):
+            if fail_step == "worktree" and cmd[:3] == ["git", "worktree", "add"]:
+                return 1, "worktree failed"
+            if fail_step == "branch" and cmd[:2] == ["git", "switch"]:
+                return 1, "branch exists"
+            if cmd[:3] == ["git", "status", "--porcelain"]:
+                return 0, " M README.md"
+            if fail_step == "secret" and "backend.nightshift.scan_workspace" in cmd:
+                return 1, "secret detected"
+            if fail_step == "push" and cmd[:2] == ["git", "push"]:
+                return 1, "push denied"
+            if fail_step == "pr" and cmd[:3] == ["gh", "pr", "create"]:
+                return 1, "pr denied"
+            if cmd[:3] == ["git", "rev-parse", "HEAD"]:
+                return 0, sha + "\n"
+            if cmd[:3] == ["gh", "pr", "create"]:
+                return 0, "https://github.com/GaneshNair007/cortex-nightshift-crew/pull/101\n"
+            return 0, "ok"
+        return fake_cmd
+
+    issue = {"rule": "docs:fix", "component": "p:README.md", "message": "stale"}
+    assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd("worktree"))["status"] == "error_worktree_create"
+    assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd("branch"))["status"] == "error_branch_create"
+    assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: {"executed": False, "status": "skipped_cli_missing"}, cmd_runner=make_cmd())["status"] == "skipped_tirion_skipped_cli_missing"
+    assert remediate_sonar_issue(issue, repo_root=tmp_path, max_attempts=1, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd("secret"))["status"] == "rejected_secret_scan_failed"
+
+    with patch("backend.nightshift.remediation_loop.shutil.which", return_value="gh"):
+        assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd("push"))["status"] == "error_push_failed"
+        assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd("pr"))["status"] == "error_pr_create"
+        assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd(), pr_sonar_verifier=lambda pr, sha: {"status": "unverified", "reason": "analysis_revision_mismatch", "gate": None})["status"] == "blocked_commit_sha_mismatch"
+        assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd(), pr_sonar_verifier=lambda pr, sha: {"status": "failed", "gate": "ERROR"})["status"] == "blocked_sonar_gate_failed"
+        assert remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=lambda *a, **kw: dict(VALID_TIRION), cmd_runner=make_cmd(), pr_sonar_verifier=lambda pr, sha: {"status": "pending", "gate": None})["status"] == "draft_pr_opened_sonar_pending"
+
+
+def test_build_test_command_variants(tmp_path: Path):
+    from backend.nightshift.remediation_loop import _build_test_command
+
+    cmd_py, err_py = _build_test_command(tmp_path)
+    assert cmd_py == ["python", "-m", "pytest", "-q"] and err_py is None
+
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"test": "vitest"}}), encoding="utf-8")
+    cmd_npm, _ = _build_test_command(tmp_path)
+    assert cmd_npm and cmd_npm[1] == "test"
+
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"typecheck": "tsc"}}), encoding="utf-8")
+    cmd_tc, _ = _build_test_command(tmp_path)
+    assert cmd_tc and cmd_tc[1:] == ["run", "typecheck"]
+
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {}}), encoding="utf-8")
+    cmd_none, err_none = _build_test_command(tmp_path)
+    assert cmd_none is None and err_none
+
+
+def test_candidate_verification_and_sonar_client_edge_branches(monkeypatch, capsys):
+    import requests
+    from backend.nightshift import candidate_verification as cv
+
+    def bad_pr_list(url, **kwargs):
+        return _Resp({"pullRequests": "invalid"})
+
+    assert verify_pr_candidate("org_repo", 17, SHA, request=bad_pr_list)["reason"].startswith("verification_unavailable:")
+    assert fetch_pr_sonar_status(17, project_key="org_repo", request_fn=bad_pr_list)["status"] == "unavailable"
+    assert fetch_pr_sonar_status(17, project_key="org_repo", request_fn=lambda *a, **k: _Resp({}, ok=False, status_code=500))["status"] == "unavailable"
+    assert fetch_pr_sonar_status(17, project_key="org_repo", request_fn=lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("net")))["status"] == "unavailable"
+
+    def mismatch_req(url, **kwargs):
+        return _Resp({"pullRequests": [{"key": "17", "pullRequestId": "id17", "commit": {"sha": OTHER_SHA}}]})
+
+    assert fetch_pr_sonar_status(17, expected_sha=SHA, project_key="org_repo", request_fn=mismatch_req)["status"] == "sha_mismatch"
+
+    def pending_gate(url, **kwargs):
+        if url.endswith("/api/project_pull_requests/list"):
+            return _Resp({"pullRequests": [{"key": "17", "pullRequestId": "id17", "commit": {"sha": SHA}}]})
+        if url.endswith("/api/qualitygates/project_status"):
+            return _Resp({"projectStatus": {"status": "NONE"}})
+        return _Resp({"paging": {"total": 0}, "issues": []})
+
+    assert verify_pr_candidate("org_repo", 17, SHA, request=pending_gate)["status"] == "pending"
+    assert fetch_pr_sonar_status(17, expected_sha=SHA, project_key="org_repo", request_fn=pending_gate)["status"] == "pending"
+    assert fetch_sonar_status(project_key="org_repo", request_fn=lambda *a, **k: _Resp({"projectStatus": "bad", "issues": "bad"}))["available"] is False
+
+    monkeypatch.setattr(cv, "verify_pr_candidate", lambda *a, **kw: {"status": "verified"})
+    monkeypatch.setattr("sys.argv", ["cv", "--project", "org_repo", "--revision", SHA, "--pull-request", "17"])
+    assert cv.main() == 0
+    assert "verified" in capsys.readouterr().out
+
+
+def test_tirion_worker_edge_cases(tmp_path: Path):
+    import subprocess
+    from backend.nightshift import tirion_worker as tw
+
+    assert parse_tirion_result("[]", 0)["status"] == "unverified_session"
+    assert is_valid_tirion_evidence({"executed": True, "status": "ok", "session_id": "bad", "successful_tools": 1}) is False
+
+    with patch("backend.nightshift.tirion_worker._find_tirion_bin", return_value="tirion"):
+        assert tw.run_tirion_prompt("   ", cwd=tmp_path)["status"] == "invalid_prompt"
+        with patch("backend.nightshift.tirion_worker.subprocess.run", side_effect=subprocess.TimeoutExpired(["tirion"], 1)):
+            assert tw.run_tirion_prompt("fix", cwd=tmp_path, timeout_seconds=1)["status"] == "timeout"
+        with patch("backend.nightshift.tirion_worker.subprocess.run", side_effect=OSError("no exec")):
+            assert tw.run_tirion_prompt("fix", cwd=tmp_path)["status"] == "error"
