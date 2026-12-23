@@ -49,6 +49,7 @@ jobs:
       - name: Verify root TypeScript package
         run: |
           npm ci --ignore-scripts
+          npm --prefix frontend ci --ignore-scripts
           npm run typecheck
           npm run build
           npm run test:coverage

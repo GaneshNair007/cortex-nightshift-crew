@@ -15,13 +15,24 @@ def test_secret_like_candidate_is_blocked(tmp_path: Path):
     assert scan_candidate(f) == 1
 
 
-def test_missing_or_symlink_target_fails_closed(tmp_path: Path):
+def test_missing_or_symlink_target_fails_closed(tmp_path: Path, monkeypatch):
     missing = tmp_path / "missing.md"
     assert scan_candidate(missing) == 2
     f = tmp_path / "source.md"
-    f.write_text("clean")
+    f.write_text("clean", encoding="utf-8")
     link = tmp_path / "link.md"
-    link.symlink_to(f)
+    try:
+        link.symlink_to(f)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        link.write_text("clean", encoding="utf-8")
+        orig_is_symlink = Path.is_symlink
+        monkeypatch.setattr(
+            Path,
+            "is_symlink",
+            lambda self: True if (self == link or self == link.absolute()) else orig_is_symlink(self),
+        )
     assert scan_candidate(link) == 2
 
 
