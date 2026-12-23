@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-23T14:26:00.495Z",
+  "pid": 24356,
+  "signal": "SIGKILL",
+  "originalRun": "workflow_run_89f0c073-c59c-4317-ad26-bf9a77afa845",
+  "checkpoint": "workflow_checkpoint_2d0cccc9-5836-4b5a-993b-e176cd459405",
+  "trace": "trace_d713777f-ad45-46a9-8546-388948af9fd5"
+}

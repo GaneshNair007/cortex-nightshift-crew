@@ -1,0 +1,14 @@
+{"at":"2026-12-23T14:25:59.865Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":0,"completed":["input"],"next":["collect"]}
+{"at":"2026-12-23T14:25:59.874Z","kind":"collect.completed","scripts":["build","build:static","clean","dev","lint","preview","start","test","test:e2e"],"documented":["build","build:static","dev","lint","lint:console","test:e2e"],"fingerprint":"feee982de7e26f7acd2bbd5f311f450dcdf0f1c94a7251389df82851e6191823"}
+{"at":"2026-12-23T14:25:59.879Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":1,"completed":["input","collect"],"next":["compare"]}
+{"at":"2026-12-23T14:25:59.882Z","kind":"compare.completed","unknown":["lint:console"]}
+{"at":"2026-12-23T14:25:59.887Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":2,"completed":["input","collect","compare"],"next":["classify"]}
+{"at":"2026-12-23T14:26:00.426Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":3,"completed":["input","collect","compare","classify"],"next":["policy"]}
+{"at":"2026-12-23T14:26:00.428Z","kind":"triage.checked","decision":"REVIEW lint","provider":"ollama:llama3.1:latest"}
+{"at":"2026-12-23T14:26:00.432Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":4,"completed":["input","collect","compare","classify","policy"],"next":["report"]}
+{"at":"2026-12-23T14:26:09.919Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":5,"completed":["input","collect","compare","classify","policy","report"],"next":["verify"]}
+{"at":"2026-12-23T14:26:09.925Z","kind":"report.verified"}
+{"at":"2026-12-23T14:26:09.930Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":6,"completed":["input","collect","compare","classify","policy","report","verify"],"next":["final"]}
+{"at":"2026-12-23T14:26:09.936Z","kind":"workflow.checkpointed","phase":"after_superstep","superstep":7,"completed":["input","collect","compare","classify","policy","report","verify","final"],"next":[]}
+{"at":"2026-12-23T14:26:09.939Z","kind":"workflow.checkpointed","phase":"finished","superstep":7,"completed":["input","collect","compare","classify","policy","report","verify","final"],"next":[]}
+{"at":"2026-12-23T14:26:09.944Z","kind":"workflow.finished","status":"succeeded"}
