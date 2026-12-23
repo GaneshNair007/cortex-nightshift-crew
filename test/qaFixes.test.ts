@@ -18,14 +18,21 @@ describe("QA defect regression checks (QA-BUG-001 through QA-BUG-007)", () => {
   it("QA-BUG-002: index.html embeds and defaults to the 6.5h omega-shift-2 live shift (79 audits)", () => {
     const rawShift = readFileSync(resolve("runs/omega-shift-2/shift.jsonl"), "utf8")
       .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l) as { kind: string; workflowRunId?: string });
+      .split(/\r?\n/)
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
     const rawAudits = rawShift.filter((r) => r.kind === "audit");
     expect(rawAudits).toHaveLength(79);
+    const match = indexHtml.match(/const liveShift=(\[.*\])/);
+    expect(match).not.toBeNull();
+    const embedded = JSON.parse(match![1]) as Record<string, unknown>[];
+    expect(embedded).toHaveLength(rawShift.length);
+    for (let i = 0; i < embedded.length; i++) {
+      for (const [key, value] of Object.entries(embedded[i])) {
+        expect(value).toEqual(rawShift[i][key]);
+      }
+    }
     expect(indexHtml).toContain('id="live"');
     expect(indexHtml).toContain('$("live").onclick()');
-    expect(indexHtml).toContain(rawAudits[0].workflowRunId!);
-    expect(indexHtml).toContain(rawAudits.at(-1)!.workflowRunId!);
   });
 
   it("QA-BUG-003: morning report labels the target repo and reports remaining open issues", () => {
@@ -71,6 +78,6 @@ describe("QA defect regression checks (QA-BUG-001 through QA-BUG-007)", () => {
     expect(indexHtml).toContain('accept=".jsonl,.ndjson,application/json"');
     expect(indexHtml).toContain('"morning-report-"+slug+".txt"');
     expect(indexHtml).toContain('"Snapshot: "+title');
-    expect(indexHtml).toContain('"Latest workflowRunId: "+latest.workflowRunId');
+    expect(indexHtml).toContain('"Latest workflowRunId: "+(latest.workflowRunId||"unavailable")');
   });
 });

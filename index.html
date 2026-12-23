@@ -59,7 +59,7 @@ function render(rows,title,slug="snapshot"){
    "Totals: "+$("totals").textContent,
    "Review queue: "+$("focus").textContent,
    "Recommended action: "+$("action").textContent,
-   "Latest workflowRunId: "+latest.workflowRunId
+   "Latest workflowRunId: "+(latest.workflowRunId||"unavailable")
   ].join("\n")+"\n"
   const blob=new Blob([report],{type:"text/plain"})
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="morning-report-"+slug+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
