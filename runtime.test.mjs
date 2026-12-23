@@ -77,7 +77,7 @@ test('recovery restarts a killed fixture without repeating collection',t=>{
 })
 
 test('issue review follows pagination and holds ambiguous issues',async()=>{
-  const project='GaneshNair007_CORTEX-CLOUD-AUTOPILOT'
+  const project='GaneshNair007_cortex-nightshift-crew'
   const pages=[]
   const result=await review(async url=>{
     const key=url.searchParams.get('p')

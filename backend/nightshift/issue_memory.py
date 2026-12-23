@@ -115,6 +115,11 @@ class IssueRecord:
     line: Optional[int] = None
     last_error: str = ""
     branch: str = ""
+    tirion_session_id: str = ""
+    candidate_sha: str = ""
+    pr_url: str = ""
+    sonar_analysis_id: str = ""
+    quality_gate: str = ""
     updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     history: List[Dict[str, Any]] = field(default_factory=list)
 
@@ -266,6 +271,11 @@ class IssueMemoryLedger:
         attempts: Optional[int] = None,
         last_error: Optional[str] = None,
         branch: Optional[str] = None,
+        tirion_session_id: Optional[str] = None,
+        candidate_sha: Optional[str] = None,
+        pr_url: Optional[str] = None,
+        sonar_analysis_id: Optional[str] = None,
+        quality_gate: Optional[str] = None,
     ) -> IssueRecord:
         with self._exclusive():
             self.load()
@@ -278,6 +288,16 @@ class IssueMemoryLedger:
                 rec.last_error = last_error[:1000]
             if branch is not None:
                 rec.branch = branch
+            if tirion_session_id is not None:
+                rec.tirion_session_id = tirion_session_id
+            if candidate_sha is not None:
+                rec.candidate_sha = candidate_sha
+            if pr_url is not None:
+                rec.pr_url = pr_url
+            if sonar_analysis_id is not None:
+                rec.sonar_analysis_id = sonar_analysis_id
+            if quality_gate is not None:
+                rec.quality_gate = quality_gate
             rec.updated_at = datetime.now(timezone.utc).isoformat()
             rec.history.append({"at": rec.updated_at, "from": previous, "to": rec.status})
             self._save_unlocked()

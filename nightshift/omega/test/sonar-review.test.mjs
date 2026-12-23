@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {review} from '../src/sonar-review.mjs'
-const project='GaneshNair007_CORTEX-CLOUD-AUTOPILOT'
+const project='GaneshNair007_cortex-nightshift-crew'
 const page=issues=>async()=>({ok:true,json:async()=>({issues,total:issues.length})})
 test('restrict all ambiguous and security-related findings',async()=>{
  const r=await review(page([{project,key:'one',type:'VULNERABILITY'},{project,key:'two',type:'BUG',impacts:[{softwareQuality:'SECURITY'}]},{project,key:'three',type:'CODE_SMELL',impacts:[{softwareQuality:'MAINTAINABILITY'}]}]))

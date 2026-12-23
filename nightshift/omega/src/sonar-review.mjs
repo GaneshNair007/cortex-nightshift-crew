@@ -1,7 +1,8 @@
 import {pathToFileURL} from 'node:url'
 
-const project='GaneshNair007_CORTEX-CLOUD-AUTOPILOT'
-export async function review(request=fetch) {
+const DEFAULT_PROJECT='GaneshNair007_cortex-nightshift-crew'
+export async function review(request=fetch, options={}) {
+  const project = options.project || process.env.SONAR_PROJECT_KEY || DEFAULT_PROJECT
   const seen=new Set()
   const counts={review:0,held:0}
   let total
