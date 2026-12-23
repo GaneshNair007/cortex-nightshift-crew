@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker from "../worker/index.js";
+import worker, { createApp } from "../worker/index.js";
 
 type WorkerFetch = NonNullable<typeof worker.fetch>;
 type WorkerEnv = Parameters<WorkerFetch>[1];
@@ -488,5 +488,119 @@ describe("Worker Night Shift endpoints and SonarCloud fail-closed behavior", () 
     const ledger = await callWorker("/api/audit/ledger");
     expect((ledger.json?.integrity as Record<string, unknown>)?.valid).toBe(true);
     expect(JSON.stringify(ledger.json?.records)).toContain(expectedCritId);
+  });
+});
+
+describe("Gemini multi-key failover and truthful LLM telemetry", () => {
+  it("reports CONFIGURED (not HEALTHY) before a live call succeeds, fails over on 429, and never leaks keys", async () => {
+    const slotOne = "synthetic-slot-one-credential-value";
+    const slotTwo = "synthetic-slot-two-credential-value";
+    const env = makeEnv({
+      GEMINI_API_KEYS: `${slotOne}, ${slotTwo}, ${slotOne}`,
+      GEMINI_MODEL: "gemini-2.5-flash",
+    });
+
+    const seenHeaders: string[] = [];
+    const seenUrls: string[] = [];
+    const mockFetch: typeof fetch = vi.fn(async (input, init) => {
+      seenUrls.push(String(input));
+      const hdrs = new Headers(init?.headers);
+      const sent = hdrs.get("x-goog-api-key") ?? "";
+      seenHeaders.push(sent);
+      if (sent === slotOne) {
+        return new Response(JSON.stringify({ error: { message: "quota exceeded" } }), { status: 429 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "Connection pool saturation likely; inspect active DB connections." }] } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const app = createApp({ fetcher: mockFetch });
+    const pre = await app.handleRequest(new Request("https://cortex.nairganesh134.workers.dev/api/v1/llm/status"), env);
+    const preJson = (await pre.json()) as Record<string, unknown>;
+    expect(pre.status).toBe(200);
+    expect(preJson.status).toBe("CONFIGURED");
+    expect(preJson.active_provider).toBe("heuristic");
+    expect(preJson.configured_key_count).toBe(2);
+    expect(preJson.last_call).toBeNull();
+    expect(JSON.stringify(preJson)).not.toContain(slotOne);
+    expect(JSON.stringify(preJson)).not.toContain(slotTwo);
+
+    const pipe = await app.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/pipeline/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ service: "payment-api", severity: "P2", symptom: "Latency spike" }),
+      }),
+      env,
+    );
+    const pipeJson = (await pipe.json()) as { stages: { understand: Record<string, unknown> } };
+    expect(pipe.status).toBe(200);
+    expect(pipeJson.stages.understand.ai_provider).toBe("gemini");
+    expect(pipeJson.stages.understand.ai_model).toBe("gemini-2.5-flash");
+    expect(pipeJson.stages.understand.ai_key_slot).toBe(2);
+    expect(pipeJson.stages.understand.ai_fallback_used).toBe(true);
+    expect(String(pipeJson.stages.understand.ai_diagnosis)).toContain("Connection pool saturation");
+
+    expect(seenHeaders).toEqual([slotOne, slotTwo]);
+    expect(seenUrls.every((u) => !u.includes(slotOne) && !u.includes(slotTwo))).toBe(true);
+
+    const post = await app.handleRequest(new Request("https://cortex.nairganesh134.workers.dev/api/v1/llm/status"), env);
+    const postJson = (await post.json()) as Record<string, unknown>;
+    expect(postJson.status).toBe("HEALTHY");
+    expect(postJson.active_provider).toBe("gemini");
+    expect(postJson.total_successes).toBe(1);
+    expect(postJson.last_call).toBeTruthy();
+    expect(JSON.stringify(postJson)).not.toContain(slotOne);
+    expect(JSON.stringify(postJson)).not.toContain(slotTwo);
+  });
+
+  it("returns 503 UNAVAILABLE and falls back honestly to heuristic when all keys fail or return empty text", async () => {
+    const slotOne = "synthetic-bad-slot-one-value";
+    const slotTwo = "synthetic-empty-slot-two-value";
+    const env = makeEnv({
+      GEMINI_API_KEYS: `${slotOne},${slotTwo}`,
+      GEMINI_MODEL: "invalid/model/name",
+    });
+
+    const mockFetch: typeof fetch = vi.fn(async (_input, init) => {
+      const hdrs = new Headers(init?.headers);
+      if (hdrs.get("x-goog-api-key") === slotOne) {
+        return new Response("forbidden", { status: 403 });
+      }
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [] } }] }), { status: 200 });
+    });
+
+    const app = createApp({ fetcher: mockFetch });
+    const res = await app.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/v1/llm/probe", { method: "POST" }),
+      env,
+    );
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status).toBe(503);
+    expect(body.status).toBe("UNAVAILABLE");
+    expect(body.active_provider).toBe("heuristic");
+    expect(body.last_error_category).toBe("empty_response");
+    expect((body.probe as Record<string, unknown>).ok).toBe(false);
+    expect((body.probe as Record<string, unknown>).keys_tried).toBe(2);
+    expect(JSON.stringify(body)).not.toContain(slotOne);
+    expect(JSON.stringify(body)).not.toContain(slotTwo);
+
+    const networkFailApp = createApp({
+      fetcher: vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    });
+    const probeGet = await networkFailApp.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/v1/llm/status?probe=1"),
+      env,
+    );
+    const probeJson = (await probeGet.json()) as Record<string, unknown>;
+    expect(probeGet.status).toBe(200);
+    expect(probeJson.status).toBe("UNAVAILABLE");
+    expect(probeJson.last_error_category).toBe("upstream_error");
   });
 });

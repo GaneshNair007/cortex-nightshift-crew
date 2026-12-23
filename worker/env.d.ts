@@ -20,4 +20,7 @@ interface Env {
   SONAR_TOKEN?: string;
   OMEGA_CLI_MODEL?: string;
   TARGET_REPO_URL?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_API_KEYS?: string;
+  GEMINI_MODEL?: string;
 }

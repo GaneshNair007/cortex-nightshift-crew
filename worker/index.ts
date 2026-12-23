@@ -27,6 +27,11 @@ import {
   verifyLedgerIntegrity,
 } from "./controlPlane";
 import {
+  buildLlmStatusPayload,
+  callGeminiWithFailover,
+  createLlmRuntimeState,
+} from "./gemini";
+import {
   createNightShiftState,
   getNightShiftIssuesPayload,
   getNightShiftReportPayload,
@@ -182,6 +187,7 @@ export interface CortexWorkerApp {
 export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp {
   const controlPlaneState = createControlPlaneState();
   const nightShiftState = createNightShiftState();
+  const llmRuntime = createLlmRuntimeState();
   const fetcher: typeof fetch =
     options?.fetcher ?? ((input, init) => globalThis.fetch(input, init));
 
@@ -278,7 +284,7 @@ export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp
         const openIncidents = controlPlaneState.incidents.filter(
           (i) => i.status === "OPEN",
         ).length;
-        const llmModel = env.OMEGA_CLI_MODEL?.trim() || "unconfigured";
+        const llmStatus = buildLlmStatusPayload(llmRuntime, env);
 
         return jsonResponse({
           status: controlPlaneState.kill_switch_engaged ? "degraded" : "ok",
@@ -289,22 +295,7 @@ export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp
           active_incidents: openIncidents,
           system_health_pct: healthPct,
           components: {
-            llm: {
-              primary: {
-                provider: env.OMEGA_CLI_MODEL?.trim() ? "ollama" : "unconfigured",
-                model: llmModel,
-                status: "UNAVAILABLE",
-                credential_present: false,
-              },
-              active_provider: "heuristic",
-              active_model: "deterministic-policy-engine",
-              status: "UNAVAILABLE",
-              fallback_used: true,
-              latency_ms: null,
-              last_call: null,
-              configured_fallbacks: ["heuristic"],
-              deterministic_safety: "ONLINE",
-            },
+            llm: llmStatus,
             rag: {
               status: "ready",
               schema: 2,
@@ -327,23 +318,49 @@ export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp
       }
 
       if (method === "GET" && path === "/api/v1/llm/status") {
-        const llmModel = env.OMEGA_CLI_MODEL?.trim() || "unconfigured";
-        return jsonResponse({
-          primary: {
-            provider: env.OMEGA_CLI_MODEL?.trim() ? "ollama" : "unconfigured",
-            model: llmModel,
-            status: "UNAVAILABLE",
-            credential_present: false,
+        if (url.searchParams.get("probe") === "1") {
+          const probe = await callGeminiWithFailover(
+            llmRuntime,
+            env,
+            fetcher,
+            "Reply with OK.",
+            { maxOutputTokens: 16, timeoutMs: 7000 },
+          );
+          return jsonResponse({
+            ...buildLlmStatusPayload(llmRuntime, env),
+            probe: {
+              ok: probe.ok,
+              keys_tried: probe.keys_tried,
+              key_slot: probe.key_slot,
+              error_category: probe.error_category,
+              sample_reply: probe.ok ? probe.text.slice(0, 64) : null,
+            },
+          });
+        }
+        return jsonResponse(buildLlmStatusPayload(llmRuntime, env));
+      }
+
+      if (method === "POST" && path === "/api/v1/llm/probe") {
+        const probe = await callGeminiWithFailover(
+          llmRuntime,
+          env,
+          fetcher,
+          "Reply with OK.",
+          { maxOutputTokens: 16, timeoutMs: 7000 },
+        );
+        return jsonResponse(
+          {
+            ...buildLlmStatusPayload(llmRuntime, env),
+            probe: {
+              ok: probe.ok,
+              keys_tried: probe.keys_tried,
+              key_slot: probe.key_slot,
+              error_category: probe.error_category,
+              sample_reply: probe.ok ? probe.text.slice(0, 64) : null,
+            },
           },
-          active_provider: "heuristic",
-          active_model: "deterministic-policy-engine",
-          status: "UNAVAILABLE",
-          fallback_used: true,
-          latency_ms: null,
-          last_call: null,
-          configured_fallbacks: ["heuristic"],
-          deterministic_safety: "ONLINE",
-        });
+          probe.ok ? 200 : 503,
+        );
       }
 
       // 2. Topology & SLO Summary
@@ -835,6 +852,23 @@ export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp
           simulate_dangerous: simulateDangerous,
           correlationId,
         });
+        const ai = await callGeminiWithFailover(
+          llmRuntime,
+          env,
+          fetcher,
+          `You are CORTEX SRE analyst. In 2 concise sentences, state the likely root cause and safest next check for service=${service}, severity=${severity}, symptom=${symptom}. Do not recommend destructive commands.`,
+          { maxOutputTokens: 140, timeoutMs: 7000 },
+        );
+        result.stages.understand = {
+          ...result.stages.understand,
+          ai_provider: ai.provider,
+          ai_model: ai.model,
+          ai_latency_ms: ai.latency_ms,
+          ai_fallback_used: ai.fallback_used,
+          ai_key_slot: ai.key_slot,
+          ai_error_category: ai.error_category,
+          ai_diagnosis: ai.ok ? ai.text : null,
+        };
         return jsonResponse(result);
       }
 
