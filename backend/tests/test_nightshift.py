@@ -220,7 +220,7 @@ def test_remediation_loop_blocks_pr_when_tests_fail(tmp_path: Path):
         return 0, "ok"
 
     def fake_tirion(prompt: str, cwd: Path | None = None):
-        return {"executed": True, "status": "ok"}
+        return {"executed": True, "status": "ok", "session_id": "sess_feedface1234", "successful_tools": 1}
 
     issue = {"rule": "python:S1234", "component": "proj:backend/foo.py", "line": 10, "message": "Fix issue"}
     res = remediate_sonar_issue(issue, repo_root=tmp_path, tirion_runner=fake_tirion, cmd_runner=fake_cmd)
@@ -396,7 +396,7 @@ def test_remediation_loop_self_heals_on_second_attempt(tmp_path, monkeypatch):
 
     def fake_tirion(prompt, cwd=None):
         prompts.append(prompt)
-        return {"executed": True, "status": "ok"}
+        return {"executed": True, "status": "ok", "session_id": "sess_feedface5678", "successful_tools": 2}
 
     def fake_cmd(cmd, cwd):
         if cmd[:3] == ["git", "status", "--porcelain"]:

@@ -77,24 +77,61 @@ jobs:
             nightshift/omega/coverage/lcov.info
 
   scan:
-    if: vars.SONAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     needs: verify-and-scan
     runs-on: ubuntu-latest
     steps:
+      - name: Enforce SonarQube availability on same-repo runs
+        env:
+          SONAR_CI_ENABLED: ${{ vars.SONAR_CI_ENABLED }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::Fork PR cannot access SONAR_TOKEN; manual SonarQube verification is required before merging."
+            exit 1
+          fi
+          if [ "$SONAR_CI_ENABLED" != "true" ]; then
+            echo "::error::SONAR_CI_ENABLED repository variable must be 'true'; refusing to skip quality gate."
+            exit 1
+          fi
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: crew-coverage
+
       - name: Require configured scanner credential
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: test -n "$SONAR_TOKEN"
+
       - name: Scan and wait for quality gate
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           args: -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=600
+
+      - name: Publish SonarQube revision trace
+        if: always()
+        run: |
+          if [ -f .scannerwork/report-task.txt ]; then
+            echo "### SonarQube Candidate Trace" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Git SHA: \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat .scannerwork/report-task.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload SonarQube report-task metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sonar-report-task
+          if-no-files-found: ignore
+          path: .scannerwork/report-task.txt
