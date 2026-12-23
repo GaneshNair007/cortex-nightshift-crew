@@ -4,11 +4,12 @@ export function useMotionPreference() {
   const [reduced, setReduced] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const [paused, setPaused] = useState(() => {
+  const [override, setOverride] = useState<"on" | "paused" | null>(() => {
     try {
-      return localStorage.getItem("cortex-motion") === "paused";
+      const saved = localStorage.getItem("cortex-motion");
+      return saved === "on" || saved === "paused" ? saved : null;
     } catch {
-      return false;
+      return null;
     }
   });
   useEffect(() => {
@@ -17,17 +18,18 @@ export function useMotionPreference() {
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
   }, []);
+  const enabled = override === "paused" ? false : true;
   useEffect(() => {
-    document.documentElement.dataset.motion = reduced || paused ? "off" : "on";
+    document.documentElement.dataset.motion = enabled ? "on" : "off";
     try {
-      localStorage.setItem("cortex-motion", paused ? "paused" : "on");
+      localStorage.setItem("cortex-motion", enabled ? "on" : "paused");
     } catch {
       /* Storage is optional. */
     }
-  }, [paused, reduced]);
+  }, [enabled]);
   return {
-    enabled: !reduced && !paused,
+    enabled,
     reduced,
-    toggle: () => setPaused((value) => !value),
+    toggle: () => setOverride((value) => (value === "paused" ? "on" : "paused")),
   };
 }

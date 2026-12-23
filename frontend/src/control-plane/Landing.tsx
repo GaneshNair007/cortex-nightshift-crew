@@ -551,23 +551,10 @@ export default function Landing({
       <button
         className="br-motion-toggle"
         onClick={motion.toggle}
-        disabled={motion.reduced}
-        aria-label={
-          motion.reduced
-            ? "Motion reduced by system preference"
-            : motion.enabled
-              ? "Pause motion"
-              : "Enable motion"
-        }
+        aria-label={motion.enabled ? "Pause motion" : "Enable motion"}
       >
         {motion.enabled ? <Pause size={13} /> : <Play size={13} />}
-        <span>
-          {motion.reduced
-            ? "Reduced motion"
-            : motion.enabled
-              ? "Motion on"
-              : "Motion off"}
-        </span>
+        <span>{motion.enabled ? "Motion on" : "Motion off"}</span>
       </button>
     </div>
   );

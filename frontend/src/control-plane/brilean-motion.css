@@ -604,6 +604,53 @@ a:focus-visible > .br-round-arrow svg {
 .br-page[data-motion-enabled="false"] .br-process {
   height: auto;
 }
+/* Ensure smooth sliding hover + section motion when motion is active. */
+.br-page[data-motion-enabled="true"] .br-service-card {
+  transition:
+    background 0.3s var(--motion-ease),
+    transform 0.45s var(--motion-ease),
+    box-shadow 0.45s var(--motion-ease);
+}
+.br-page[data-motion-enabled="true"] .br-service-card:hover {
+  transform: translateX(8px);
+  box-shadow: 0 18px 40px -24px rgba(26, 25, 24, 0.25);
+}
+.br-page[data-motion-enabled="true"] .br-workflow {
+  transition: transform 0.5s var(--motion-ease);
+}
+.br-page[data-motion-enabled="true"] .br-workflow:hover {
+  transform: translateY(-6px);
+}
+.br-page[data-motion-enabled="true"] .br-directory-link {
+  transition:
+    transform 0.4s var(--motion-ease),
+    padding-left 0.4s var(--motion-ease);
+}
+.br-page[data-motion-enabled="true"] .br-directory-link:hover {
+  padding-left: 10px;
+}
+.br-page[data-motion-enabled="true"] .br-metal-left {
+  animation: br-star-float-l 9s ease-in-out infinite alternate;
+}
+.br-page[data-motion-enabled="true"] .br-metal-right {
+  animation: br-star-float-r 10s ease-in-out infinite alternate;
+}
+@keyframes br-star-float-l {
+  from {
+    filter: drop-shadow(12px 14px 8px #0005);
+  }
+  to {
+    filter: drop-shadow(18px 24px 16px rgba(241, 255, 102, 0.14));
+  }
+}
+@keyframes br-star-float-r {
+  from {
+    filter: drop-shadow(-12px 14px 8px #0005);
+  }
+  to {
+    filter: drop-shadow(-18px 24px 16px rgba(241, 255, 102, 0.14));
+  }
+}
 /* Every operational page shares the reveal and hover vocabulary. */
 .page-heading h1,
 .overview-intro h1 {
