@@ -150,7 +150,7 @@ A real documented drift in the target workload illustrates what CORTEX can disco
 | [Receipt archive](runs/omega-shift-2/receipts.zip) | Per-audit checkpoint/result extracts |
 | [Independent verifier source](verify-shift.mjs) | Checks duration, events, checkpoints and run consistency |
 | [Night 1 report](runs/night-1/MORNING_REPORT.md) | Separate Python/Omega bridge run; includes a cold-start error |
-| [Crash-recovery documentation](nightshift/omega/RECOVERY-UPGRADE.md) | What checkpointing saves, and what retries can still repeat |
+| [Crash-recovery documentation](nightshift/omega/src/RECOVERY.md) | What checkpointing saves, and what retries can still repeat |
 | [Engineering status](docs/competition/DEC23_ENGINEERING_STATUS.md) | Current changes and unverified integrations |
 
 <details>
