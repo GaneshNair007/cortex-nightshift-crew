@@ -1,0 +1,28 @@
+{
+  "source": "Public frontend README and script names",
+  "model": "ollama:llama3.1:latest",
+  "tirion": false,
+  "signal": "SIGKILL",
+  "firstPid": 24356,
+  "secondPid": 10444,
+  "originalRun": "workflow_run_89f0c073-c59c-4317-ad26-bf9a77afa845",
+  "resumedRun": "workflow_run_74fcf092-707c-433e-927b-b83070b2bdac",
+  "completed": [
+    "input",
+    "collect",
+    "compare",
+    "classify",
+    "policy"
+  ],
+  "reportTrace": "trace_977f6f51-24c2-4066-9dea-139667e8c46f",
+  "checkpoint": "workflow_checkpoint_2d0cccc9-5836-4b5a-993b-e176cd459405",
+  "classifierTrace": "trace_d713777f-ad45-46a9-8546-388948af9fd5",
+  "counts": {
+    "collect.completed": 1,
+    "compare.completed": 1,
+    "triage.checked": 1,
+    "report.verified": 1,
+    "workflow.finished": 1
+  },
+  "status": "succeeded"
+}
