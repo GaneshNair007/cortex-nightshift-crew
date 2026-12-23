@@ -23,7 +23,7 @@ def test_invalid_git_diff_never_opens_pr(tmp_path: Path):
             return 1, "whitespace error"
         return 0, ""
     def tirion_runner(prompt, cwd=None):
-        return {"executed": True, "status": "ok"}
+        return {"executed": True, "status": "ok", "session_id": "sess_aabbccdd1122", "successful_tools": 1}
     result = remediate_sonar_issue(
         {"rule": "docs:bad", "component": "repo:README.md", "message": "stale command"},
         repo_root=tmp_path, tirion_runner=tirion_runner, cmd_runner=cmd_runner,
@@ -53,7 +53,7 @@ def test_target_python_tests_not_orchestrator_test_path(tmp_path: Path):
             return 1, "target tests failed"
         return 0, ""
     def tirion(prompt, cwd=None):
-        return {"executed": True, "status": "ok"}
+        return {"executed": True, "status": "ok", "session_id": "sess_aabbccdd3344", "successful_tools": 1}
     result = remediate_sonar_issue(
         {"rule": "docs:safe", "component": "repo:README.md", "message": "stale docs"},
         repo_root=tmp_path, cmd_runner=cmd, tirion_runner=tirion, max_attempts=1,
