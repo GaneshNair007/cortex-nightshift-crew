@@ -23,3 +23,19 @@ def test_missing_or_symlink_target_fails_closed(tmp_path: Path):
     link = tmp_path / "link.md"
     link.symlink_to(f)
     assert scan_candidate(link) == 2
+
+
+def test_cli_main_pass_and_fail(tmp_path: Path, monkeypatch, capsys):
+    from backend.nightshift import scan_workspace
+
+    clean = tmp_path / "ok.md"
+    clean.write_text("safe text")
+    monkeypatch.setattr("sys.argv", ["scan_workspace", str(clean)])
+    assert scan_workspace.main() == 0
+    assert "candidate_secret_scan=PASS" in capsys.readouterr().out
+
+    bad = tmp_path / "bad.txt"
+    bad.write_text("token = \"ghp_" + "AbCdEf1234567890GhIjKlMn" + "\"")
+    monkeypatch.setattr("sys.argv", ["scan_workspace", str(bad)])
+    assert scan_workspace.main() == 1
+    assert "candidate_secret_scan=FAIL" in capsys.readouterr().out
