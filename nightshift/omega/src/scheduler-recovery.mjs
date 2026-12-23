@@ -4,20 +4,25 @@ import {readdirSync,existsSync,readFileSync,writeFileSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+const fixture=process.argv[2]==='--fixture'
+const model=fixture?'ollama:fixture':'ollama:llama3.1:latest'
+if(fixture)assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.OLLAMA_HOST))
 let dir
-const root='runs/scheduler-recovery-'+Date.now(), source='runs/public-source'
+const root=(fixture?'runs/fixture-recovery-':'runs/scheduler-recovery-')+Date.now()
+const source=fixture?'runs/test-input':'runs/public-source'
 const input=['package.json','README.md'].map(n=>readFileSync(source+'/'+n,'utf8'))
-assert.equal(createHash('sha256').update(JSON.stringify(input)).digest('hex'),'feee982de7e26f7acd2bbd5f311f450dcdf0f1c94a7251389df82851e6191823')
+if(!fixture)assert.equal(createHash('sha256').update(JSON.stringify(input)).digest('hex'),'feee982de7e26f7acd2bbd5f311f450dcdf0f1c94a7251389df82851e6191823')
 const read=n=>JSON.parse(readFileSync(dir+'/'+n+'.json','utf8'))
 const launch=mode=>{
- const proc=spawn(process.execPath,['nightshift/omega/src/shift.mjs',source,root,mode],{windowsHide:true,stdio:['ignore','inherit','inherit'],env:{...process.env,DOCS_ENABLE_TIRION:'0',DOCS_OMEGA_MODEL:'ollama:llama3.1:latest',OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS:'480000'}})
+ const proc=spawn(process.execPath,[fileURLToPath(new URL('./shift.mjs',import.meta.url)),source,root,mode],{windowsHide:true,stdio:['ignore','inherit','inherit'],env:{...process.env,DOCS_ENABLE_TIRION:'0',DOCS_OMEGA_MODEL:model,OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS:fixture?'15000':'480000'}})
  return {proc,exit:once(proc,'exit')}
 }
 const first=launch('--once'), start=Date.now()
 console.log({root,pid:first.proc.pid})
 let saved
 try{
- while(Date.now()-start<510000&&first.proc.exitCode===null){
+ while(Date.now()-start<(fixture?60000:510000)&&first.proc.exitCode===null){
   if(!dir && existsSync(root)){
    const slot=readdirSync(root).find(n=>/^slot-\d+$/.test(n))
    if(slot)dir=root+'/'+slot
@@ -68,6 +73,6 @@ assert.equal(rows[1].checkpoint,saved.checkpoint.id)
 assert.equal(rows[2].workflowRunId,result.id)
 assert(rows[2].writerVerified)
 assert(existsSync(root+'/MORNING_REPORT.md'))
-const receipt={source:'Public frontend README and script names',model:'ollama:llama3.1:latest',tirion:false,signal,firstPid:first.proc.pid,secondPid:second.proc.pid,originalRun:saved.workflowRunId,resumedRun:result.id,completed:saved.checkpoint.completedNodeIds,reportTrace:result.steps.find(x=>x.nodeId==="report").runtimeTraceId,checkpoint:saved.checkpoint.id,classifierTrace:classifier.traceId,counts,status:result.status}
+const receipt={source:fixture?'CI fixture':'Public frontend README and script names',model,tirion:false,signal,firstPid:first.proc.pid,secondPid:second.proc.pid,originalRun:saved.workflowRunId,resumedRun:result.id,completed:saved.checkpoint.completedNodeIds,reportTrace:result.steps.find(x=>x.nodeId==="report").runtimeTraceId,checkpoint:saved.checkpoint.id,classifierTrace:classifier.traceId,counts,status:result.status}
 writeFileSync(dir+'/recovery.json',JSON.stringify(receipt,null,2),{flag:'wx'})
 console.log(receipt)
