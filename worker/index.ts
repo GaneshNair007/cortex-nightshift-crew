@@ -109,6 +109,12 @@ async function parseJsonBody(
     };
   }
   const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 1_048_576) {
+    return {
+      ok: false,
+      response: jsonResponse({ error: "Request body exceeds 1 MB limit." }, 413),
+    };
+  }
   if (!raw.trim()) {
     return { ok: true, data: {} };
   }
@@ -494,6 +500,18 @@ export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp
           );
         }
 
+        if (record.status !== "pending") {
+          return jsonResponse(
+            {
+              status: "already_resolved",
+              approval_id: approvalId,
+              current_status: record.status,
+              message: `Approval request is already ${record.status}.`,
+            },
+            409,
+          );
+        }
+
         const nowSec = Math.floor(Date.now() / 1000);
         if (nowSec > record.created_at + record.ttl_seconds) {
           record.status = "expired";
@@ -865,7 +883,12 @@ export function createApp(options?: { fetcher?: typeof fetch }): CortexWorkerApp
           component,
           message:
             typeof parsed.data.message === "string" ? parsed.data.message : "",
-          line: typeof parsed.data.line === "number" ? parsed.data.line : null,
+          line:
+            typeof parsed.data.line === "number" &&
+            Number.isSafeInteger(parsed.data.line) &&
+            parsed.data.line > 0
+              ? parsed.data.line
+              : null,
           repository:
             typeof parsed.data.repository === "string"
               ? parsed.data.repository

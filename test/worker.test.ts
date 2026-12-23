@@ -361,6 +361,36 @@ describe("Policy, autonomy, approval, and kill-switch safety invariants", () => 
     });
     expect(rejected.res.status).toBe(200);
     expect(rejected.json?.status).toBe("rejected");
+
+    // Re-resolving an already-resolved approval must return 409 Conflict
+    const reResolved = await callWorker("/api/cortex/approvals/resolve", {
+      body: { approval_id: approvalId, approved: true, approver: "qa-operator" },
+    });
+    expect(reResolved.res.status).toBe(409);
+    expect(reResolved.json?.status).toBe("already_resolved");
+    expect(reResolved.json?.current_status).toBe("rejected");
+  });
+
+  it("rejects oversized JSON bodies without content-length header and normalizes invalid triage line numbers", async () => {
+    const oversizedReq = new Request("https://cortex.nairganesh134.workers.dev/api/events/emit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "operator_note", payload: { message: "x".repeat(1_048_600) } }),
+    });
+    const oversizedRes = await worker.fetch(oversizedReq, makeEnv(), makeCtx());
+    expect(oversizedRes.status).toBe(413);
+
+    const invalidLine = await callWorker("/api/nightshift/triage", {
+      body: {
+        rule: "docs:line-check",
+        component: "GaneshNair007_cortex-nightshift-crew:docs/note.md",
+        message: "Line number edge case check",
+        line: -5,
+      },
+    });
+    expect(invalidLine.res.status).toBe(200);
+    const rec = (invalidLine.json?.issue ?? invalidLine.json) as Record<string, unknown>;
+    expect(rec.line).toBeNull();
   });
 });
 

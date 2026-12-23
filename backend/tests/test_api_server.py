@@ -177,3 +177,60 @@ def test_nightshift_triage_matches_fingerprint_and_risk_classifier(live_api_serv
     status, _, listed = _http_json(base_url, "/api/nightshift/issues")
     assert status == 200
     assert any(item["id"] == expected_fp for item in listed["issues"])
+
+
+def test_send_json_sets_nosniff_and_escapes_html_chars(live_api_server):
+    base_url, _, _ = live_api_server
+
+    req = urllib.request.Request(
+        f"{base_url}/api/cortex/kill-switch",
+        data=json.dumps({"engaged": False, "reason": "<script>alert(1)</script>"}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        raw = resp.read().decode("utf-8")
+        assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+        assert "<script>" not in raw
+        parsed = json.loads(raw)
+        assert parsed["reason"] == "<script>alert(1)</script>"
+
+
+def test_approval_cannot_be_double_resolved(live_api_server):
+    base_url, _, _ = live_api_server
+
+    _http_json(base_url, "/api/cortex/autonomy", method="POST", body={"level": 1})
+    status, _, action = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={
+            "action_type": "scale_service",
+            "params": {"service": "order-service", "replicas": 4},
+            "actor": "qa-test",
+        },
+    )
+    assert status == 200
+    approval_id = action.get("approval_id")
+    if not approval_id:
+        _, _, pending = _http_json(base_url, "/api/cortex/approvals")
+        approval_id = pending["pending_approvals"][0]["approval_id"]
+
+    status, _, first = _http_json(
+        base_url,
+        "/api/cortex/approvals/resolve",
+        method="POST",
+        body={"approval_id": approval_id, "approved": False, "approver": "qa-operator"},
+    )
+    assert status == 200
+    assert first["status"] == "rejected"
+
+    status, _, second = _http_json(
+        base_url,
+        "/api/cortex/approvals/resolve",
+        method="POST",
+        body={"approval_id": approval_id, "approved": True, "approver": "qa-operator"},
+    )
+    assert status == 409
+    assert second["status"] == "already_resolved"
+    assert second["current_status"] == "rejected"

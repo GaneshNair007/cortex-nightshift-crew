@@ -23,10 +23,31 @@ function run(cmd, args, cwd = repoRoot, useShell = process.platform === "win32")
   }
 }
 
-if (!existsSync(viteBin)) {
-  console.log("Installing frontend dependencies via npm ci...");
-  run("npm", ["ci", "--ignore-scripts"], frontendDir);
+function runNpm(args, cwd = repoRoot) {
+  const npmExecPath = process.env.npm_execpath;
+  if (npmExecPath && existsSync(npmExecPath)) {
+    run(process.execPath, [npmExecPath, ...args], cwd, false);
+    return;
+  }
+  if (process.platform === "win32") {
+    const cmdLine = ["npm", ...args].join(" ");
+    const result = spawnSync(cmdLine, {
+      cwd,
+      stdio: "inherit",
+      shell: true,
+    });
+    if (result.status !== 0) {
+      process.exit(result.status ?? 1);
+    }
+    return;
+  }
+  run("npm", args, cwd, false);
 }
 
-run("npm", ["run", "build:static"], frontendDir);
+if (!existsSync(viteBin)) {
+  console.log("Installing frontend dependencies via npm ci...");
+  runNpm(["ci", "--ignore-scripts"], frontendDir);
+}
+
+runNpm(["run", "build:static"], frontendDir);
 run(process.execPath, [resolve(repoRoot, "scripts", "copy-static-evidence.mjs")], repoRoot, false);

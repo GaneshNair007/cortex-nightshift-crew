@@ -508,9 +508,16 @@ class CortexApiHandler(BaseHTTPRequestHandler):
         return self.server.cortex_state  # type: ignore[attr-defined]
 
     def _send_json(self, payload: Any, status: int = 200) -> None:
-        encoded = json.dumps(payload).encode("utf-8")
+        raw_json = (
+            json.dumps(payload, ensure_ascii=True)
+            .replace("<", "\\u003c")
+            .replace(">", "\\u003e")
+            .replace("&", "\\u0026")
+        )
+        encoded = raw_json.encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Cortex-Runtime", "python-stdlib")
         for key, value in CORS_HEADERS.items():
@@ -782,10 +789,11 @@ class CortexApiHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/cortex/kill-switch":
-            engaged = body.get("engaged")
-            if not isinstance(engaged, bool):
+            raw_engaged = body.get("engaged")
+            if not isinstance(raw_engaged, bool):
                 self._send_json({"error": "Kill switch payload requires boolean 'engaged'."}, 400)
                 return
+            engaged = bool(raw_engaged)
             reason = str(body.get("reason") or "").strip()
             with self.state.lock:
                 self.state.kill_switch_engaged = engaged
@@ -812,6 +820,17 @@ class CortexApiHandler(BaseHTTPRequestHandler):
                 rec = next((a for a in self.state.approvals if a["approval_id"] == approval_id), None)
                 if rec is None:
                     self._send_json({"status": "not_found", "approval_id": approval_id, "message": "Approval request not found."}, 404)
+                    return
+                if rec["status"] != "pending":
+                    self._send_json(
+                        {
+                            "status": "already_resolved",
+                            "approval_id": approval_id,
+                            "current_status": rec["status"],
+                            "message": f"Approval request is already {rec['status']}.",
+                        },
+                        409,
+                    )
                     return
                 if int(time.time()) > rec["created_at"] + rec["ttl_seconds"]:
                     rec["status"] = "expired"
