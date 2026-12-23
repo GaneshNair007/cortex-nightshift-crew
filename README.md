@@ -15,7 +15,7 @@ An autonomous, checkpoint-aware engineering crew that investigates repository pr
 [![Tirion](https://img.shields.io/badge/Sonar-Tirion-C7A8FF?style=for-the-badge&labelColor=10182C)](backend/nightshift/tirion_worker.py)
 [![License](https://img.shields.io/badge/License-MIT-F5C77B?style=for-the-badge&labelColor=10182C)](LICENSE)
 
-**[▶ Explore the Shift Desk](index.html)** · **[☀ Read a real morning report](runs/omega-shift-2/MORNING_REPORT.md)** · **[⚡ Try the recovery test](#-pull-the-plug)** · **[🧾 Inspect the evidence](#-receipts-not-hype)**
+**[▶ Live Control Plane (Cloudflare Workers)](https://cortex.nairganesh134.workers.dev/)** · **[▶ Shift Desk](index.html)** · **[☀ Read a real morning report](runs/omega-shift-2/MORNING_REPORT.md)** · **[🎬 Demo Video](https://youtu.be/8PoWea4VQDQ)** · **[⚡ Try the recovery test](#-pull-the-plug)**
 
 <sub>Built for the [WeMakeDevs Night Shift Hackathon](https://www.wemakedevs.org/hackathons/nightshift) · December 17–23, 2026</sub>
 
@@ -36,7 +36,7 @@ An autonomous, checkpoint-aware engineering crew that investigates repository pr
 **That's the vision:** *a repository maintenance team that works while humans are offline.* CORTEX doesn't need another chat window. It needs an issue to investigate, a clear safety policy, and a durable way to pick up where it left off.
 
 > [!IMPORTANT]
-> **What is real today?** The repo includes a five-role Omega architecture, tested checkpoint/recovery paths, a real Tirion worker integration, SonarQube adapters, isolated remediation proposals, and historical long-running Omega audit evidence. **The historical 6.5-hour Omega documentation shift did not run Tirion or produce autonomous fixes.** A fully verified unattended Omega → Tirion → candidate SonarQube → PR cycle is **not yet demonstrated**. See [the transparent status](docs/competition/DEC23_ENGINEERING_STATUS.md).
+> **What is real today?** The repo includes a five-role Omega architecture, tested checkpoint/recovery paths, a real Tirion worker integration, SonarQube adapters, isolated remediation proposals, a live Cloudflare Workers deployment ([cortex.nairganesh134.workers.dev](https://cortex.nairganesh134.workers.dev/)), and historical long-running Omega audit evidence. **The historical 6.5-hour Omega documentation shift (`runs/omega-shift-2/`) executed 2 live roles (`classify` and `report`) with Tirion disabled and did not produce autonomous fixes.** See [the transparent status](docs/competition/DEC23_ENGINEERING_STATUS.md) and [known limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## 🕹️ Pick your path
 
@@ -195,8 +195,6 @@ Instead of a wall of agent chatter, CORTEX aims to answer four questions:
 ~~~bash
 git clone https://github.com/GaneshNair007/cortex-nightshift-crew.git
 cd cortex-nightshift-crew
-# The transferred remediation safety changes are under review, not on main.
-git switch feat/cortex-nightshift-reliability-transfer
 
 npm ci --ignore-scripts
 npm run typecheck
@@ -205,10 +203,10 @@ npm run test:coverage
 npm run pull-the-plug
 
 python -m pip install -r requirements.txt
-python -m pytest backend/tests/test_nightshift.py backend/tests/test_issue_memory_durability.py backend/tests/test_remediation_safety.py -v
+python -m pytest backend/tests/ -v
 ~~~
 
-Open [index.html](index.html) in your browser for the read-only Shift Desk. The transferred remediation safeguards are on the [review branch](https://github.com/GaneshNair007/cortex-nightshift-crew/tree/feat/cortex-nightshift-reliability-transfer), not yet merged into main.
+Open [index.html](index.html) in your browser for the read-only Shift Desk, or visit the live deployment at [cortex.nairganesh134.workers.dev](https://cortex.nairganesh134.workers.dev/) (note: the edge Worker serves the control-plane UI and APIs, not local CLI `tirion`/`omega` execution).
 
 </details>
 
@@ -216,7 +214,7 @@ Open [index.html](index.html) in your browser for the read-only Shift Desk. The 
 <summary><b>🔵 Mode 2: Run one real Omega documentation workflow</b> (safe preflight)</summary>
 <br/>
 
-From \`nightshift/omega\`, after installing its dependencies:
+From `nightshift/omega`, after installing its dependencies:
 
 ~~~bash
 cd nightshift/omega
@@ -226,7 +224,7 @@ npm ci --ignore-scripts
 node --import tsx src/shift.mjs /absolute/path/to/target/frontend /absolute/path/to/new/shift-state --once
 ~~~
 
-By default, the documentation workflow uses a scripted writer. Set \`DOCS_OMEGA_MODEL\` to a configured model to enable live model-backed agents. Set \`DOCS_ENABLE_TIRION=1\` and \`TIRION_BIN\`, \`TIRION_PROFILE\`, \`TIRION_MODEL\` only when the real worker is installed and configured.
+By default, the documentation workflow uses a scripted writer. Set `DOCS_OMEGA_MODEL` to a configured model to enable live model-backed agents. Set `DOCS_ENABLE_TIRION=1` and `TIRION_BIN`, `TIRION_PROFILE`, `TIRION_MODEL` only when the real worker is installed and configured.
 
 </details>
 
@@ -242,9 +240,9 @@ cd nightshift/omega
 node --import tsx src/shift.mjs /absolute/path/to/target/frontend /absolute/path/to/existing/shift-state --resume
 ~~~
 
-For the one-cycle recovery path, add \`--once\`. **Never pass an archived evidence directory as an output location.** The scheduler refuses incompatible state rather than truncating evidence.
+For the one-cycle recovery path, add `--once`. **Never pass an archived evidence directory as an output location.** The scheduler refuses incompatible state rather than truncating evidence.
 
-Details: [Upstream live recovery proof](nightshift/omega/src/RECOVERY.md).
+Details: [Merged live recovery proof (PR #12)](nightshift/omega/src/RECOVERY.md).
 
 </details>
 
@@ -294,15 +292,15 @@ The fixture scheduler test and native Omega process integration test are separat
 
 | Start here | Why |
 |:---|:---|
-| [\`nightshift/omega/src/shift.mjs\`](nightshift/omega/src/shift.mjs) | Durable overnight scheduler and \`--resume\` |
-| [\`nightshift/omega/src/docs-workflow.ts\`](nightshift/omega/src/docs-workflow.ts) | Omega workflow and native checkpoint recovery |
-| [\`nightshift/omega/src/tirion-docs-worker.ts\`](nightshift/omega/src/tirion-docs-worker.ts) | Real CLI handoff and isolated documentation patch |
-| [\`backend/nightshift/remediation_loop.py\`](backend/nightshift/remediation_loop.py) | Risk-gated Git worktree proposals and draft PR path |
-| [\`backend/nightshift/issue_memory.py\`](backend/nightshift/issue_memory.py) | Persistent issue identity and fail-closed ledger |
-| [\`src/safety/diffGuard.ts\`](src/safety/diffGuard.ts) | Source change safety constraints |
-| [\`src/adapters/sonar.ts\`](src/adapters/sonar.ts) | SonarQube integration |
-| [\`nightshift/mcp/cortex_mcp_server.py\`](nightshift/mcp/cortex_mcp_server.py) | Read-only MCP access |
-| [\`docs/competition/DEC23_ENGINEERING_STATUS.md\`](docs/competition/DEC23_ENGINEERING_STATUS.md) | What works, what is unverified, and what's next |
+| [`nightshift/omega/src/shift.mjs`](nightshift/omega/src/shift.mjs) | Durable overnight scheduler and `--resume` |
+| [`nightshift/omega/src/docs-workflow.ts`](nightshift/omega/src/docs-workflow.ts) | Omega workflow and native checkpoint recovery |
+| [`nightshift/omega/src/tirion-docs-worker.ts`](nightshift/omega/src/tirion-docs-worker.ts) | Real CLI handoff and isolated documentation patch |
+| [`backend/nightshift/remediation_loop.py`](backend/nightshift/remediation_loop.py) | Risk-gated Git worktree proposals and draft PR path |
+| [`backend/nightshift/issue_memory.py`](backend/nightshift/issue_memory.py) | Persistent issue identity and fail-closed ledger |
+| [`src/safety/diffGuard.ts`](src/safety/diffGuard.ts) | Source change safety constraints |
+| [`src/adapters/sonar.ts`](src/adapters/sonar.ts) | SonarQube integration |
+| [`nightshift/mcp/cortex_mcp_server.py`](nightshift/mcp/cortex_mcp_server.py) | Read-only MCP access |
+| [`docs/competition/DEC23_ENGINEERING_STATUS.md`](docs/competition/DEC23_ENGINEERING_STATUS.md) | What works, what is unverified, and what's next |
 
 </details>
 
@@ -317,25 +315,23 @@ The fixture scheduler test and native Omega process integration test are separat
 
 The project must **not** auto-merge unverified changes, rewrite historical logs, treat an unavailable SonarQube scan as passed, or claim that a successful CLI exit proves native Tirion coding work.
 
-### 🔬 Original-project live recovery and QA
+### 🔬 Merged recovery, Tirion-assisted PRs, and QA
 
-The upstream repository also contains a [live interrupted-scheduler recovery receipt](nightshift/omega/src/RECOVERY.md), [recovery QA results](docs/qa/RECOVERY_TEST_RESULTS.md), [browser QA results](qa/BROWSER_E2E_REPORT.md), and a [video evidence map](VIDEO_EVIDENCE_MAP.md). These artifacts were present before this transfer and remain attributed to their actual authors. The new branch's changes require fresh tests and an exact-revision SonarQube gate.
+`main` (`5b786f7`) includes merged [PR #11](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/11) (`docs/LIVE_RECOVERY.md`), [PR #12](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/12) (`nightshift/omega/src/RECOVERY.md`), [PR #13](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/13) (reliability & safety transfer), [PR #14](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/14) (`handoff.mjs` and `ledger.mjs`), and [PR #15](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/15) (live Workers deployment alignment), plus [recovery QA results](docs/qa/RECOVERY_TEST_RESULTS.md), [browser QA results](qa/BROWSER_E2E_REPORT.md), and a [video evidence map](VIDEO_EVIDENCE_MAP.md).
 
 ## 🧭 What isn't finished
 
-The most important unfinished proof is **one actual end-to-end issue** flowing from an Omega finding through a Tirion-generated patch and candidate-specific SonarQube analysis to an approval-ready PR. The transfer branch needs full CI and live integration verification.
-
-**Provenance:** this is the original [GaneshNair007/cortex-nightshift-crew](https://github.com/GaneshNair007/cortex-nightshift-crew). The [SonarQube project](https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew) belongs to this repository, but historic scans cannot validate the new transfer branch. The newer documented [live recovery result](nightshift/omega/src/RECOVERY.md) is preserved; the transfer PR remains unmerged until its own checks pass.
+- **Historical vs. post-cutoff timeline:** `main` (`5b786f7`, `2026-12-24 00:25 IST`) passes SonarQube Cloud (`Quality Gate: OK`, `91.5%` new coverage, `0` issues), while the `23:59 IST` cutoff revision (`b90de2f`) failed SonarQube after `PR #15`. Post-hackathon security, persistence, and SonarQube scope fixes live on `fix/final-judge-findings`.
+- **Full autonomous loop:** An unattended live end-to-end Omega → Tirion → candidate-SHA SonarQube PR cycle against a production repo remains documented as work in progress in [known limitations](docs/KNOWN_LIMITATIONS.md).
 
 <details>
 <summary><b>📜 AI authorship, original project history, and evidence disclosure</b></summary>
 <br/>
 
-- **Sonar Tirion** authored test contributions in the original project's [PR #5](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5) and [PR #6](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/6), with recorded sessions described in [BUILD_LOG](docs/BUILD_LOG.md).
-- **OpenAI Codex** contributed the original documented Omega workflow, scheduler, dashboard and recovery tests.
-- **Google Antigravity** contributed project setup, command execution, verification and development glue.
-- **OpenAI GPT-6** authored the later fork-origin issue-memory, remediation-safety, and README improvements, now proposed in this repository's transfer branch. The original live recovery changes are attributed separately in [RECOVERY.md](nightshift/omega/src/RECOVERY.md).
-- All original historical execution evidence is retained without modification. Prior run receipts and Sonar scan results are **not** evidence that this new transfer branch has passed CI.
+- **Sonar Tirion** authored test contributions in [PR #5](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5) (`sess_3bc48ec21778e653`) and [PR #6](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/6) (`sess_4462970ce960fcd4`), produced assisted drafts in [PR #14](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/14) (`handoff.mjs` via `sess_a72509921bdbdef3`, `ledger.mjs` via `sess_7381e95d945fb38f` with human/agent fixes), and had a failed session (`sess_ecb9f72e2c2301db`) in [PR #12](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/12) before Codex completed the `--resume` recovery implementation.
+- **OpenAI Codex & GPT-6** contributed the Omega workflow, scheduler recovery (`PR #12`), issue-memory, and remediation-safety modules (`PR #13`).
+- **Google Antigravity** contributed project setup, CI/SonarQube fixes, Cloudflare Worker deployment, and QA verification.
+- All original historical execution evidence (`runs/night-1/`, `runs/omega-shift-2/`) is retained without modification.
 
 </details>
 

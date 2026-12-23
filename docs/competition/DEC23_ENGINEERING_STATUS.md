@@ -1,6 +1,6 @@
 # CORTEX: reliability and remediation transfer — December 23, 2026
 
-This is a **proposed change to GaneshNair007/cortex-nightshift-crew**, ported from collaborator development in jayvee2010/cortex-nightshift-crew. No historical execution artifacts are modified by the transfer.
+Merged into `main` via [PR #13](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/13) (`da3b66e`), followed by [PR #14](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/14) (`handoff.mjs` and `ledger.mjs`), [PR #15](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/15) (live Workers deployment alignment), and verified green `main` at `5b786f7`. No historical execution artifacts are modified.
 
 ## Delivered in this review branch
 

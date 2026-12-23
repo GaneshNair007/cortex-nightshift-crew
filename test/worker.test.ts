@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker from "../worker/index.js";
+import worker, { createApp } from "../worker/index.js";
+
+const TEST_AUTH_VALUE = ["fixture", "operator", "check"].join("-");
 
 type WorkerFetch = NonNullable<typeof worker.fetch>;
 type WorkerEnv = Parameters<WorkerFetch>[1];
@@ -17,6 +22,7 @@ function makeEnv(overrides: Record<string, unknown> = {}): WorkerEnv {
 
   return {
     ASSETS: { fetch: assetFetch },
+    CORTEX_OPERATOR_TOKEN: TEST_AUTH_VALUE,
     SONAR_HOST_URL: "https://sonarcloud.io",
     SONAR_PROJECT_KEY: "GaneshNair007_cortex-nightshift-crew",
     ...overrides,
@@ -32,10 +38,30 @@ function makeCtx(): WorkerCtx {
 
 async function callWorker(
   path: string,
-  options: { method?: string; body?: unknown; env?: WorkerEnv } = {}
+  options: {
+    method?: string;
+    body?: unknown;
+    env?: WorkerEnv;
+    headers?: Record<string, string>;
+    skipAuth?: boolean;
+  } = {}
 ) {
   const method = options.method ?? (options.body !== undefined ? "POST" : "GET");
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const env = options.env ?? makeEnv();
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(options.headers ?? {}),
+  };
+  if (
+    !options.skipAuth &&
+    method !== "GET" &&
+    method !== "HEAD" &&
+    method !== "OPTIONS" &&
+    env.CORTEX_OPERATOR_TOKEN &&
+    !headers.Authorization
+  ) {
+    headers.Authorization = `Bearer ${env.CORTEX_OPERATOR_TOKEN}`;
+  }
   let body: string | undefined;
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -46,7 +72,6 @@ async function callWorker(
     headers,
     body,
   });
-  const env = options.env ?? makeEnv();
   const res = await worker.fetch(req, env, makeCtx());
   const text = await res.text();
   let json: Record<string, unknown> | null = null;
@@ -241,9 +266,15 @@ describe("Cloudflare Worker control-plane routes", () => {
   });
 
   it("handles OPTIONS CORS, unknown /api/* 404 JSON, and delegates non-API requests to ASSETS", async () => {
-    const opt = await callWorker("/api/health", { method: "OPTIONS" });
+    const opt = await callWorker("/api/health", {
+      method: "OPTIONS",
+      headers: { Origin: "https://cortex.nairganesh134.workers.dev" },
+    });
     expect(opt.res.status).toBe(204);
-    expect(opt.res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(opt.res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://cortex.nairganesh134.workers.dev",
+    );
+    expect(opt.res.headers.get("Vary")).toBe("Origin");
     expect(opt.res.headers.get("Access-Control-Allow-Methods")).toContain("POST");
 
     const unknown = await callWorker("/api/unknown-endpoint-999");
@@ -374,7 +405,10 @@ describe("Policy, autonomy, approval, and kill-switch safety invariants", () => 
   it("rejects oversized JSON bodies without content-length header and normalizes invalid triage line numbers", async () => {
     const oversizedReq = new Request("https://cortex.nairganesh134.workers.dev/api/events/emit", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${TEST_AUTH_VALUE}`,
+      },
       body: JSON.stringify({ type: "operator_note", payload: { message: "x".repeat(1_048_600) } }),
     });
     const oversizedRes = await worker.fetch(oversizedReq, makeEnv(), makeCtx());
@@ -488,5 +522,417 @@ describe("Worker Night Shift endpoints and SonarCloud fail-closed behavior", () 
     const ledger = await callWorker("/api/audit/ledger");
     expect((ledger.json?.integrity as Record<string, unknown>)?.valid).toBe(true);
     expect(JSON.stringify(ledger.json?.records)).toContain(expectedCritId);
+  });
+});
+
+function createSqliteD1Adapter(sqliteDb: DatabaseSync) {
+  const migrationSql = readFileSync(
+    resolve(process.cwd(), "worker/migrations/0001_initial_state.sql"),
+    "utf8",
+  );
+  sqliteDb.exec(migrationSql);
+
+  type BoundStmt = {
+    query: string;
+    values: unknown[];
+    bind: (...args: unknown[]) => BoundStmt;
+    first: <T = Record<string, unknown>>() => Promise<T | null>;
+    run: <T = Record<string, unknown>>() => Promise<{ results: T[]; success: boolean }>;
+    all: <T = Record<string, unknown>>() => Promise<{ results: T[]; success: boolean }>;
+  };
+
+  function makeStmt(query: string, values: unknown[] = []): BoundStmt {
+    return {
+      query,
+      values,
+      bind(...args: unknown[]) {
+        return makeStmt(query, args);
+      },
+      async first<T = Record<string, unknown>>() {
+        const row = sqliteDb.prepare(query).get(...(values as never[])) as T | undefined;
+        return row ?? null;
+      },
+      async run<T = Record<string, unknown>>() {
+        sqliteDb.prepare(query).run(...(values as never[]));
+        return { results: [] as T[], success: true };
+      },
+      async all<T = Record<string, unknown>>() {
+        const rows = sqliteDb.prepare(query).all(...(values as never[])) as T[];
+        return { results: rows, success: true };
+      },
+    };
+  }
+
+  return {
+    prepare(query: string) {
+      return makeStmt(query);
+    },
+    async batch<T = unknown>(statements: BoundStmt[]) {
+      sqliteDb.exec("BEGIN IMMEDIATE");
+      try {
+        const results: Array<{ results: T[]; success: boolean }> = [];
+        for (const stmt of statements) {
+          sqliteDb.prepare(stmt.query).run(...(stmt.values as never[]));
+          results.push({ results: [] as T[], success: true });
+        }
+        sqliteDb.exec("COMMIT");
+        return results;
+      } catch (err) {
+        sqliteDb.exec("ROLLBACK");
+        throw err;
+      }
+    },
+  };
+}
+
+describe("Phase 2A & 2B: Fail-closed operator auth and restricted CORS", () => {
+  it("returns 503 when CORTEX_OPERATOR_TOKEN is unset or empty, and 401 on missing/empty/invalid Bearer tokens", async () => {
+    const unconfiguredEnv = makeEnv({ CORTEX_OPERATOR_TOKEN: undefined });
+    const resUnconfigured = await callWorker("/api/cortex/kill-switch", {
+      env: unconfiguredEnv,
+      body: { engaged: true, reason: "test" },
+      skipAuth: true,
+    });
+    expect(resUnconfigured.res.status).toBe(503);
+    expect(resUnconfigured.json?.error).toContain("not configured");
+
+    const emptySecretEnv = makeEnv({ CORTEX_OPERATOR_TOKEN: "   " });
+    const resEmptySecret = await callWorker("/api/tools/action", {
+      env: emptySecretEnv,
+      body: { action_type: "scale_service", params: { service: "payment-api", replicas: 3 } },
+      skipAuth: true,
+    });
+    expect(resEmptySecret.res.status).toBe(503);
+
+    const resMissing = await callWorker("/api/events/emit", {
+      body: { type: "operator_note", payload: { message: "unauth" } },
+      skipAuth: true,
+    });
+    expect(resMissing.res.status).toBe(401);
+
+    const resEmptyBearer = await callWorker("/api/events/emit", {
+      body: { type: "operator_note", payload: { message: "empty" } },
+      headers: { Authorization: "Bearer   " },
+      skipAuth: true,
+    });
+    expect(resEmptyBearer.res.status).toBe(401);
+
+    const resInvalid = await callWorker("/api/nightshift/triage", {
+      body: { rule: "docs:lint", component: "proj:README.md", message: "test" },
+      headers: { Authorization: "Bearer wrong-token" },
+      skipAuth: true,
+    });
+    expect(resInvalid.res.status).toBe(401);
+
+    // Public GET routes remain accessible without auth
+    for (const publicPath of [
+      "/readyz",
+      "/api/health",
+      "/api/v1/llm/status",
+      "/api/topology",
+      "/api/incidents",
+      "/api/events/list",
+      "/api/audit/ledger",
+      "/api/logs/audit",
+      "/api/operations",
+      "/api/cortex/policies",
+      "/api/cortex/approvals",
+      "/api/slo/summary",
+      "/api/chaos/experiments",
+      "/api/evaluation/benchmark",
+      "/api/nightshift/report",
+      "/api/nightshift/issues",
+    ]) {
+      const getRes = await callWorker(publicPath, { env: unconfiguredEnv });
+      expect(getRes.res.status).toBe(200);
+    }
+  });
+
+  it("enforces restricted CORS allowlist, rejects untrusted OPTIONS with 403, and rejects negative Content-Length", async () => {
+    const prodAllowed = await callWorker("/api/health", {
+      headers: { Origin: "https://cortex.nairganesh134.workers.dev" },
+    });
+    expect(prodAllowed.res.status).toBe(200);
+    expect(prodAllowed.res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://cortex.nairganesh134.workers.dev",
+    );
+    expect(prodAllowed.res.headers.get("Vary")).toBe("Origin");
+
+    const evilGet = await callWorker("/api/health", {
+      headers: { Origin: "https://evil.example.com" },
+    });
+    expect(evilGet.res.status).toBe(200);
+    expect(evilGet.res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    expect(evilGet.res.headers.get("Vary")).toBe("Origin");
+
+    const evilOptions = await callWorker("/api/health", {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example.com" },
+    });
+    expect(evilOptions.res.status).toBe(403);
+    expect(evilOptions.res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+
+    // Localhost denied by default, allowed when CORTEX_ALLOW_LOCAL_DEV=true
+    const localDenied = await callWorker("/api/health", {
+      method: "OPTIONS",
+      headers: { Origin: "http://localhost:5173" },
+    });
+    expect(localDenied.res.status).toBe(403);
+
+    const localAllowed = await callWorker("/api/health", {
+      method: "OPTIONS",
+      env: makeEnv({ CORTEX_ALLOW_LOCAL_DEV: "true" }),
+      headers: { Origin: "http://localhost:5173" },
+    });
+    expect(localAllowed.res.status).toBe(204);
+    expect(localAllowed.res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "http://localhost:5173",
+    );
+
+    // No Origin header -> no Access-Control-Allow-Origin (never *)
+    const noOrigin = await callWorker("/api/health");
+    expect(noOrigin.res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+
+    // Negative Content-Length -> 400 (use a minimal request-like object since undici strips Content-Length in new Request)
+    const negHeaders = new Headers({
+      "Content-Type": "application/json",
+      "Content-Length": "-5",
+      Authorization: `Bearer ${TEST_AUTH_VALUE}`,
+    });
+    const negReq = {
+      url: "https://cortex.nairganesh134.workers.dev/api/events/emit",
+      method: "POST",
+      headers: negHeaders,
+      text: async () => "{}",
+    } as unknown as Request;
+    const negRes = await worker.fetch(negReq, makeEnv(), makeCtx());
+    expect(negRes.status).toBe(400);
+  });
+});
+
+describe("Phase 3: Persistent D1 storage across Worker restarts and fail-closed writes", () => {
+  it("persists state, audit ledger, approvals, and nightshift issues across two separate createApp() instances", async () => {
+    const sqlite = new DatabaseSync(":memory:");
+    const d1 = createSqliteD1Adapter(sqlite);
+    const env = makeEnv({ DB: d1 });
+
+    // Instance 1
+    const app1 = createApp();
+    const readyRes = await app1.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/readyz"),
+      env,
+      makeCtx(),
+    );
+    expect(readyRes.status).toBe(200);
+    expect(((await readyRes.json()) as Record<string, unknown>).storage).toBe("cloudflare-d1");
+
+    const authHeaders = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${TEST_AUTH_VALUE}`,
+    };
+
+    // Mutate autonomy to 1 and create a pending approval
+    await app1.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/cortex/autonomy", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ level: 1 }),
+      }),
+      env,
+      makeCtx(),
+    );
+
+    const actionRes = await app1.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/tools/action", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action_type: "scale_service",
+          params: { service: "order-service", replicas: 4 },
+          actor: "restart-test",
+        }),
+      }),
+      env,
+      makeCtx(),
+    );
+    const actionBody = (await actionRes.json()) as Record<string, unknown>;
+    const approvalId = String(actionBody.approval_id);
+    expect(approvalId).toMatch(/^APR-/);
+
+    // Resolve the approval as rejected in instance 1
+    const resolveRes = await app1.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/cortex/approvals/resolve", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          approval_id: approvalId,
+          approved: false,
+          approver: "qa-lead",
+        }),
+      }),
+      env,
+      makeCtx(),
+    );
+    expect(resolveRes.status).toBe(200);
+
+    // Triage a Night Shift issue in instance 1
+    const triageRes = await app1.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/nightshift/triage", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          rule: "typescript:S1192",
+          component: "GaneshNair007_cortex-nightshift-crew:worker/index.ts",
+          message: "Extract constant",
+          line: 42,
+        }),
+      }),
+      env,
+      makeCtx(),
+    );
+    expect(triageRes.status).toBe(200);
+    const triagedId = String(((await triageRes.json()) as { issue: { id: string } }).issue.id);
+
+    // Instance 2 (fresh Worker memory, same D1 SQLite backing store)
+    const app2 = createApp();
+    const healthRes = await app2.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/health"),
+      env,
+      makeCtx(),
+    );
+    const healthBody = (await healthRes.json()) as Record<string, unknown>;
+    expect(healthBody.storage).toBe("cloudflare-d1");
+    expect(healthBody.autonomy_level).toBe(1);
+
+    // Audit ledger survived with valid chain
+    const ledgerRes = await app2.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/audit/ledger"),
+      env,
+      makeCtx(),
+    );
+    const ledgerBody = (await ledgerRes.json()) as {
+      integrity: { valid: boolean };
+      records: Array<{ event_type: string }>;
+    };
+    expect(ledgerBody.integrity.valid).toBe(true);
+    expect(ledgerBody.records.some((r) => r.event_type === "approval_rejected")).toBe(true);
+    expect(ledgerBody.records.some((r) => r.event_type === "nightshift_triage")).toBe(true);
+
+    // Nightshift issue survived restart
+    const issuesRes = await app2.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/nightshift/issues"),
+      env,
+      makeCtx(),
+    );
+    const issuesBody = (await issuesRes.json()) as { issues: Array<{ id: string }> };
+    expect(issuesBody.issues.some((i) => i.id === triagedId)).toBe(true);
+
+    // Duplicate resolve on same approval_id after restart must still return 409 already_resolved
+    const duplicateResolve = await app2.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/cortex/approvals/resolve", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          approval_id: approvalId,
+          approved: true,
+          approver: "qa-lead",
+        }),
+      }),
+      env,
+      makeCtx(),
+    );
+    expect(duplicateResolve.status).toBe(409);
+    const dupBody = (await duplicateResolve.json()) as Record<string, unknown>;
+    expect(dupBody.status).toBe("already_resolved");
+    expect(dupBody.current_status).toBe("rejected");
+
+    sqlite.close();
+  });
+
+  it("fails closed with 503 when D1 write fails and does not leak unpersisted state into subsequent reads", async () => {
+    const sqlite = new DatabaseSync(":memory:");
+    const d1 = createSqliteD1Adapter(sqlite);
+    const failingD1 = {
+      ...d1,
+      prepare(query: string) {
+        const stmt = d1.prepare(query);
+        if (query.includes("INSERT INTO nightshift_issues")) {
+          return {
+            ...stmt,
+            bind(...args: unknown[]) {
+              const bound = stmt.bind(...args);
+              return {
+                ...bound,
+                async run() {
+                  throw new Error("D1 nightshift_issues write unavailable");
+                },
+              };
+            },
+          };
+        }
+        return stmt;
+      },
+      async batch() {
+        throw new Error("D1 write unavailable");
+      },
+    };
+    const env = makeEnv({ DB: failingD1 });
+    const app = createApp();
+
+    const res = await app.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/cortex/kill-switch", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${TEST_AUTH_VALUE}`,
+        },
+        body: JSON.stringify({ engaged: true, reason: "db failure test" }),
+      }),
+      env,
+      makeCtx(),
+    );
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toContain("Persistent storage write failed");
+
+    // Subsequent read on the SAME isolate must still reflect unmutated D1 state
+    const healthAfterFail = await app.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/health"),
+      env,
+      makeCtx(),
+    );
+    expect(healthAfterFail.status).toBe(200);
+    expect(((await healthAfterFail.json()) as Record<string, unknown>).kill_switch_engaged).toBe(false);
+
+    // Failed nightshift triage write must return 503 and not leak into GET /api/nightshift/issues
+    const failedTriage = await app.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/nightshift/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${TEST_AUTH_VALUE}`,
+        },
+        body: JSON.stringify({
+          rule: "docs:lint",
+          component: "GaneshNair007_cortex-nightshift-crew:docs/fail-test.md",
+          message: "Should not leak on 503",
+          line: 10,
+        }),
+      }),
+      env,
+      makeCtx(),
+    );
+    expect(failedTriage.status).toBe(503);
+
+    const issuesAfterFail = await app.handleRequest(
+      new Request("https://cortex.nairganesh134.workers.dev/api/nightshift/issues"),
+      env,
+      makeCtx(),
+    );
+    expect(issuesAfterFail.status).toBe(200);
+    const issuesBody = (await issuesAfterFail.json()) as { issues: Array<{ component: string }> };
+    expect(issuesBody.issues.some((i) => i.component.includes("fail-test.md"))).toBe(false);
+
+    sqlite.close();
   });
 });

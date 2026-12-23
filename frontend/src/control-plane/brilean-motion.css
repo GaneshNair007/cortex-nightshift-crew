@@ -226,7 +226,7 @@ a:focus-visible > .br-round-arrow svg {
 .br-stage-bottom {
   font-size: 12px;
   color: #b4b4ae;
-  padding-bottom: 10px;
+  padding-bottom: 58px;
 }
 .br-stage-bottom > span:last-child {
   display: flex;
@@ -999,6 +999,7 @@ a:focus-visible > .br-round-arrow svg {
   }
   .br-stage-bottom {
     font-size: 10px;
+    padding-bottom: 54px;
   }
   .br-page[data-motion-enabled="false"] .br-stage-sticky {
     height: 570px;

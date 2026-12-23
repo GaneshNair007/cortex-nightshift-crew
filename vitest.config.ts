@@ -7,7 +7,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "lcov"],
       reportsDirectory: "coverage",
-      include: ["src/**/*.ts"],
+      include: ["src/**/*.ts", "worker/**/*.ts"],
       exclude: ["nightshift/**", "dist/**", "test/**", "**/*.d.ts"]
     }
   }

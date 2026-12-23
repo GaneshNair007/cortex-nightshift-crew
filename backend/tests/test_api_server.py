@@ -16,17 +16,26 @@ import pytest
 from backend.nightshift.issue_memory import classify_issue_risk, issue_fingerprint
 
 
+TEST_AUTH_VALUE = "-".join(["fixture", "operator", "check"])
+
+
 def _http_json(
     base_url: str,
     path: str,
     method: str = "GET",
     body: Dict[str, Any] | None = None,
+    headers: Dict[str, str] | None = None,
+    skip_auth: bool = False,
 ) -> Tuple[int, Dict[str, str], Dict[str, Any]]:
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Accept": "application/json"}
+    req_headers = {"Accept": "application/json"}
+    if headers:
+        req_headers.update(headers)
+    if method != "GET" and not skip_auth and "Authorization" not in req_headers:
+        req_headers["Authorization"] = f"Bearer {TEST_AUTH_VALUE}"
     if data is not None:
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
+        req_headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"{base_url}{path}", data=data, headers=req_headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             raw = resp.read().decode("utf-8")
@@ -44,6 +53,7 @@ def live_api_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.delenv("SONAR_PROJECT_KEY", raising=False)
     monkeypatch.delenv("SONAR_HOST_URL", raising=False)
+    monkeypatch.setenv("CORTEX_OPERATOR_TOKEN", TEST_AUTH_VALUE)
 
     # Isolate ledger file per test if module exposes a default ledger path
     if hasattr(api_server, "DEFAULT_LEDGER_PATH"):
@@ -69,7 +79,8 @@ def test_readyz_and_health(live_api_server):
     assert status == 200
     assert ready["status"] == "ready"
     assert ready["service"] == "cortex-nightshift-crew"
-    assert headers.get("Access-Control-Allow-Origin") == "*"
+    assert headers.get("Access-Control-Allow-Origin") is None
+    assert headers.get("Vary") == "Origin"
 
     status, _, health = _http_json(base_url, "/api/health")
     assert status == 200
@@ -82,10 +93,15 @@ def test_readyz_and_health(live_api_server):
 def test_options_cors_and_404_json(live_api_server):
     base_url, _, _ = live_api_server
 
-    req = urllib.request.Request(f"{base_url}/api/health", method="OPTIONS")
+    req = urllib.request.Request(
+        f"{base_url}/api/health",
+        method="OPTIONS",
+        headers={"Origin": "https://cortex.nairganesh134.workers.dev"},
+    )
     with urllib.request.urlopen(req, timeout=10) as resp:
         assert resp.status == 204
-        assert resp.headers.get("Access-Control-Allow-Origin") == "*"
+        assert resp.headers.get("Access-Control-Allow-Origin") == "https://cortex.nairganesh134.workers.dev"
+        assert resp.headers.get("Vary") == "Origin"
         assert "GET" in (resp.headers.get("Access-Control-Allow-Methods") or "")
 
     status, _, missing = _http_json(base_url, "/api/nonexistent-route-xyz")
@@ -185,7 +201,11 @@ def test_send_json_sets_nosniff_and_escapes_html_chars(live_api_server):
     req = urllib.request.Request(
         f"{base_url}/api/cortex/kill-switch",
         data=json.dumps({"engaged": False, "reason": "<script>alert(1)</script>"}).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {TEST_AUTH_VALUE}",
+        },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -263,7 +283,7 @@ def test_send_json_lossless_html_escape_round_trip_and_csp(live_api_server):
         base_url,
         "/api/cortex/kill-switch",
         data=json.dumps({"engaged": False, "reason": payload_reason}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {TEST_AUTH_VALUE}"},
     )
     assert status == 200
     assert headers.get("X-Content-Type-Options") == "nosniff"
@@ -282,7 +302,7 @@ def test_send_json_lossless_html_escape_round_trip_and_csp(live_api_server):
         base_url,
         "/api/events/emit",
         data=json.dumps({"type": "escape_probe", "payload": nested_payload}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {TEST_AUTH_VALUE}"},
     )
     assert status == 200
     assert headers.get("Content-Security-Policy") == "default-src 'none'; frame-ancestors 'none'"
@@ -721,3 +741,125 @@ def test_main_starts_and_closes_server_on_interrupt(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(api_server, "create_server", lambda host, port: FakeServer())
     api_server.main()
     assert closed["called"] is True
+
+
+def test_fail_closed_auth_and_restricted_cors_and_negative_content_length(
+    live_api_server, monkeypatch: pytest.MonkeyPatch
+):
+    base_url, _, _ = live_api_server
+
+    # 1. Fail closed with 503 when CORTEX_OPERATOR_TOKEN is unset or empty
+    monkeypatch.delenv("CORTEX_OPERATOR_TOKEN", raising=False)
+    status, _, body = _http_json(
+        base_url,
+        "/api/cortex/kill-switch",
+        method="POST",
+        body={"engaged": True, "reason": "unconfigured"},
+        skip_auth=True,
+    )
+    assert status == 503
+    assert "not configured" in body["error"].lower()
+
+    monkeypatch.setenv("CORTEX_OPERATOR_TOKEN", "   ")
+    status, _, body = _http_json(
+        base_url,
+        "/api/tools/action",
+        method="POST",
+        body={"action_type": "scale_service", "params": {"target": "payment-api", "replicas": 3}},
+        skip_auth=True,
+    )
+    assert status == 503
+
+    # Public GET endpoints remain accessible even when token is unconfigured
+    for public_path in (
+        "/readyz",
+        "/api/health",
+        "/api/v1/llm/status",
+        "/api/topology",
+        "/api/incidents",
+        "/api/events/list",
+        "/api/audit/ledger",
+        "/api/logs/audit",
+        "/api/operations",
+        "/api/cortex/policies",
+        "/api/cortex/approvals",
+        "/api/slo/summary",
+        "/api/chaos/experiments",
+        "/api/evaluation/benchmark",
+        "/api/nightshift/report",
+        "/api/nightshift/issues",
+    ):
+        g_status, _, _ = _http_json(base_url, public_path)
+        assert g_status == 200
+
+    # 2. Empty Bearer token -> 401
+    monkeypatch.setenv("CORTEX_OPERATOR_TOKEN", TEST_AUTH_VALUE)
+    status, _, body, _ = _http_raw(
+        base_url,
+        "/api/events/clear",
+        data=b"{}",
+        headers={"Authorization": "Bearer   ", "Content-Type": "application/json"},
+    )
+    assert status == 401
+
+    # 3. Negative Content-Length -> 400
+    status, _, body, _ = _http_raw(
+        base_url,
+        "/api/events/clear",
+        data=b"{}",
+        headers={
+            "Authorization": f"Bearer {TEST_AUTH_VALUE}",
+            "Content-Type": "application/json",
+            "Content-Length": "-10",
+        },
+    )
+    assert status == 400
+    assert "content-length" in body["error"].lower()
+
+    # 4. Restricted CORS allowlist
+    status, headers, _ = _http_json(
+        base_url,
+        "/api/health",
+        headers={"Origin": "https://evil.example.com"},
+    )
+    assert status == 200
+    assert headers.get("Access-Control-Allow-Origin") is None
+    assert headers.get("Vary") == "Origin"
+
+    status, headers, _, _ = _http_raw(
+        base_url,
+        "/api/health",
+        method="OPTIONS",
+        headers={"Origin": "https://evil.example.com"},
+    )
+    assert status == 403
+    assert headers.get("Access-Control-Allow-Origin") is None
+
+    status, headers, _, _ = _http_raw(
+        base_url,
+        "/api/health",
+        method="OPTIONS",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert status == 403
+
+    monkeypatch.setenv("CORTEX_ALLOW_LOCAL_DEV", "true")
+    status, headers, _, _ = _http_raw(
+        base_url,
+        "/api/health",
+        method="OPTIONS",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert status == 204
+    assert headers.get("Access-Control-Allow-Origin") == "http://localhost:5173"
+
+    monkeypatch.delenv("CORTEX_ALLOW_LOCAL_DEV", raising=False)
+    monkeypatch.setenv("CORTEX_ALLOWED_ORIGINS", "https://ops.example.org")
+    status, headers, _ = _http_json(
+        base_url,
+        "/api/health",
+        headers={"Origin": "https://ops.example.org"},
+    )
+    assert status == 200
+    assert headers.get("Access-Control-Allow-Origin") == "https://ops.example.org"
+
