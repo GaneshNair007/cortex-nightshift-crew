@@ -1,0 +1,134 @@
+{
+  "base_url": "http://127.0.0.1:55428",
+  "console_errors": [],
+  "page_errors": [],
+  "checks": [
+    {
+      "name": "default_live_elapsed",
+      "ok": true,
+      "detail": "6h 30m recorded / 6h target"
+    },
+    {
+      "name": "default_live_totals",
+      "ok": true,
+      "detail": "79 audits \u00b7 0 errors \u00b7 9 checkpoints in latest audit"
+    },
+    {
+      "name": "default_live_state",
+      "ok": true,
+      "detail": "ENDED"
+    },
+    {
+      "name": "default_live_model",
+      "ok": true,
+      "detail": "Writer ollama:llama3.1:latest \u00b7 Tirion off"
+    },
+    {
+      "name": "qa_bug_001_href",
+      "ok": true,
+      "detail": "https://github.com/GaneshNair007/cortex-nightshift-crew/actions"
+    },
+    {
+      "name": "qa_bug_001_target",
+      "ok": true,
+      "detail": "_blank"
+    },
+    {
+      "name": "qa_bug_001_rel",
+      "ok": true,
+      "detail": "noopener noreferrer"
+    },
+    {
+      "name": "scripts_details_opened",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "filter_missing_only",
+      "ok": true,
+      "detail": "npm run lint:console\nMissing"
+    },
+    {
+      "name": "qa_bug_006_scripts_collapsed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "qa_bug_005_patched_run_id_visible",
+      "ok": true,
+      "detail": "open=True, code=workflowRunId: workflow_run_20868f4a-9316-42f7-b267-25368c3487ec"
+    },
+    {
+      "name": "patched_focus_empty",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reset_elapsed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "qa_bug_007_download_name",
+      "ok": true,
+      "detail": "morning-report-original-audit.txt"
+    },
+    {
+      "name": "qa_bug_007_labeled_lines",
+      "ok": true,
+      "detail": "Snapshot: CLOUD AUTOPILOT / FRONTEND \u00b7 FIRST AUDIT\nLast event: 2026-12-20T11:25:53.242Z\nDuration: 0h 0m recorded / 6h target\nStatus: PARTIAL LOG\nRuntime: Writer scripted \u00b7 Tirion off\nTotals: 1 audits \u00b7 0 errors \u00b7 7 checkpoints in latest audit\nReview queue: npm run lint:console\nRecommended action: README.md L54. The lint script already uses tsconfig.console.json. Remove the duplicate lint:console instruction, then run npm run lint.\nLatest workflowRunId: workflow_run_a270f7a1-2ed6-415f-bc46-e92095480ee0\n"
+    },
+    {
+      "name": "qa_bug_007_accept_attr",
+      "ok": true,
+      "detail": ".jsonl,.ndjson,application/json"
+    },
+    {
+      "name": "invalid_upload_error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "valid_upload_imported",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "qa_bug_003_target_label",
+      "ok": true,
+      "detail": "missing target repo label"
+    },
+    {
+      "name": "qa_bug_003_remaining_issue",
+      "ok": true,
+      "detail": "missing (+1 more)"
+    },
+    {
+      "name": "qa_bug_004_nav_links",
+      "ok": true,
+      "detail": "4"
+    },
+    {
+      "name": "nav_back_to_dashboard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile_no_horizontal_overflow",
+      "ok": true,
+      "detail": "overflow=False"
+    },
+    {
+      "name": "no_console_errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no_page_errors",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "video_capture": "video_assets\\evidence\\e2e_shift_desk_walkthrough.webm",
+  "video_bytes": 796521
+}

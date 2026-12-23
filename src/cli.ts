@@ -19,6 +19,17 @@ async function main() {
     .filter((e) => (e.omega as Record<string, unknown> | undefined)?.status !== "completed")
     .map((e) => `Cycle ${e.cycle_id}: omega=${(e.omega as Record<string, unknown> | undefined)?.status ?? "unknown"}`);
 
+  const shownIssues = sonar.issues
+    .slice(0, 5)
+    .map((i) => `[${i.severity}] ${i.rule} in ${i.component.split(":").pop()}:${i.line ?? "?"}`);
+  const remaining =
+    sonar.openIssues !== null
+      ? Math.max(0, sonar.openIssues - shownIssues.length)
+      : Math.max(0, sonar.issues.length - shownIssues.length);
+  if (remaining > 0) {
+    shownIssues.push(`(+${remaining} more open on SonarCloud — target ${targetKey})`);
+  }
+
   const html = renderMorningHtml({
     windowStart: String(entries[0]?.timestamp ?? "N/A"),
     windowEnd: String(entries.at(-1)?.timestamp ?? "N/A"),
@@ -26,9 +37,10 @@ async function main() {
     healthyCycles: entries.filter((e) => e.status === "ok").length,
     omegaCompleted,
     sonarGate: sonar.qualityGate,
+    sonarProjectKey: targetKey,
     openIssues: sonar.openIssues,
     whatWentWrong,
-    needsYou: sonar.issues.slice(0, 5).map((i) => `[${i.severity}] ${i.rule} in ${i.component.split(":").pop()}:${i.line ?? "?"}`),
+    needsYou: shownIssues,
   });
 
   writeFileSync(htmlPath, html, "utf8");

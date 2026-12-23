@@ -5,6 +5,8 @@ export interface MorningReportData {
   readonly healthyCycles: number;
   readonly omegaCompleted: number;
   readonly sonarGate: string;
+  readonly sonarProjectKey?: string;
+  readonly dashboardHref?: string;
   readonly openIssues: number | null;
   readonly whatWentWrong: readonly string[];
   readonly needsYou: readonly string[];
@@ -21,6 +23,16 @@ export function renderMorningHtml(data: MorningReportData): string {
     : "<li>Nothing pending human review.</li>";
   const gateOk = data.sonarGate.toUpperCase() === "OK";
   const issueLabel = data.openIssues === null ? "issue count unavailable" : `${data.openIssues} open`;
+  const targetKey = data.sonarProjectKey?.trim() ?? "";
+  const targetShort = targetKey ? targetKey.replace(/^[^_]+_/, "") : "";
+  const gateLabel = targetShort ? `Target SonarQube Gate (${escapeHtml(targetShort)})` : "SonarQube Gate";
+  const gateNote = targetKey
+    ? `<div class="sub">Target project: ${escapeHtml(targetKey)} · Crew repo gate tracked separately</div>`
+    : "";
+  const dashHref = data.dashboardHref ?? "../../index.html";
+  const targetSonarLink = targetKey
+    ? `<a href="https://sonarcloud.io/project/overview?id=${encodeURIComponent(targetKey)}" target="_blank" rel="noopener noreferrer">Target SonarCloud ↗</a>`
+    : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -38,6 +50,9 @@ export function renderMorningHtml(data: MorningReportData): string {
     --warn: #f59e0b;
   }
   body { max-width: 820px; margin: 2.2rem auto; padding: 0 1.2rem 3rem; line-height: 1.55; }
+  nav { display: flex; flex-wrap: wrap; gap: 0.9rem; margin-bottom: 1.2rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border); font: 0.84rem ui-monospace, monospace; }
+  nav a { color: inherit; text-decoration: none; opacity: 0.85; border-bottom: 1px solid transparent; }
+  nav a:hover, nav a:focus-visible { opacity: 1; border-bottom-color: currentColor; }
   .eyebrow { font: 600 0.72rem ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
   h1 { margin: 0.25rem 0 0.4rem; font-size: clamp(1.7rem, 4vw, 2.3rem); letter-spacing: -0.03em; }
   .window { font: 0.84rem ui-monospace, monospace; opacity: 0.75; margin-bottom: 1.4rem; }
@@ -45,6 +60,7 @@ export function renderMorningHtml(data: MorningReportData): string {
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.95rem 1rem; }
   .label { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.72; }
   .val { font-size: 1.55rem; font-weight: 750; margin-top: 0.2rem; }
+  .sub { font-size: 0.72rem; opacity: 0.72; margin-top: 0.25rem; overflow-wrap: anywhere; }
   .gate-ok { color: var(--accent); }
   .gate-warn { color: var(--warn); }
   section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
@@ -55,6 +71,12 @@ export function renderMorningHtml(data: MorningReportData): string {
 </style>
 </head>
 <body>
+  <nav aria-label="Report navigation">
+    <a href="${escapeHtml(dashHref)}">← Shift desk</a>
+    <a href="https://github.com/GaneshNair007/cortex-nightshift-crew" target="_blank" rel="noopener noreferrer">GitHub repo ↗</a>
+    ${targetSonarLink}
+    <a href="https://sonarcloud.io/project/overview?id=GaneshNair007_cortex-nightshift-crew" target="_blank" rel="noopener noreferrer">Crew SonarCloud ↗</a>
+  </nav>
   <div class="eyebrow">CORTEX Night Shift Crew · Shift Handover</div>
   <h1>Good morning, developer.</h1>
   <p class="window"><strong>Window:</strong> ${escapeHtml(data.windowStart)} → ${escapeHtml(data.windowEnd)}</p>
@@ -62,7 +84,7 @@ export function renderMorningHtml(data: MorningReportData): string {
     <div class="card"><div class="label">Cycles Run</div><div class="val">${data.cyclesRun}</div></div>
     <div class="card"><div class="label">Healthy</div><div class="val">${data.healthyCycles}</div></div>
     <div class="card"><div class="label">Omega Completed</div><div class="val">${data.omegaCompleted}</div></div>
-    <div class="card"><div class="label">SonarQube Gate</div><div class="val ${gateOk ? "gate-ok" : "gate-warn"}">${escapeHtml(data.sonarGate)} (${issueLabel})</div></div>
+    <div class="card"><div class="label">${gateLabel}</div><div class="val ${gateOk ? "gate-ok" : "gate-warn"}">${escapeHtml(data.sonarGate)} (${issueLabel})</div>${gateNote}</div>
   </div>
   <section><h2>What Went Wrong</h2><ul>${wrongItems}</ul></section>
   <section><h2>Needs You</h2><ul>${needsItems}</ul></section>
