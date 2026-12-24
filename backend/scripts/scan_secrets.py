@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -154,17 +155,29 @@ def _iter_target_files(paths: Sequence[Path]) -> Iterable[Path]:
             continue
         if not root.is_dir():
             continue
-        for item in sorted(root.rglob("*")):
-            if item.is_symlink() or not item.resolve().is_relative_to(root.resolve()) or not item.is_file():
-                continue
-            rel_parts = item.relative_to(root).parts
-            if any(part in IGNORED_DIRS for part in rel_parts):
-                continue
-            if item.name in IGNORED_FILES:
-                continue
-            if _is_binary_file(item):
-                continue
-            yield item
+        boundary = root.resolve()
+        candidates: list[Path] = []
+        for directory, subdirectories, files in os.walk(root, followlinks=False):
+            parent = Path(directory)
+            subdirectories[:] = [
+                name
+                for name in subdirectories
+                if name not in IGNORED_DIRS
+                and not (parent / name).is_symlink()
+                and (parent / name).resolve().is_relative_to(boundary)
+            ]
+            for name in files:
+                if name in IGNORED_FILES or name in IGNORED_DIRS:
+                    continue
+                item = parent / name
+                if (
+                    not item.is_symlink()
+                    and item.resolve().is_relative_to(boundary)
+                    and item.is_file()
+                    and not _is_binary_file(item)
+                ):
+                    candidates.append(item)
+        yield from sorted(candidates)
 
 
 def scan_file(path: Path) -> list[SecretFinding]:

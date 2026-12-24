@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { createServer } from "node:net"
 import { once } from "node:events"
 import { planResume } from "./recovery.mjs"
+import { handoff } from './handoff.mjs'
 import { existsSync, realpathSync, mkdirSync, readFileSync, appendFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -35,6 +36,12 @@ function record(event) {
   const row = { elapsedMs: offset+Math.round(performance.now()-boot), at: new Date().toISOString(), ...event }
   appendFileSync(log, JSON.stringify(row) + '\n')
   console.log(row)
+}
+function finalizeReport() {
+  const rows = read(log).trim().split('\n').map(JSON.parse)
+  const report = handoff(rows)
+  writeFileSync(join(root,'report.tmp'), report)
+  renameSync(join(root,'report.tmp'),join(root,'MORNING_REPORT.md'))
 }
 let replay=false, next=start
 if (resume) {
@@ -79,6 +86,7 @@ if (resume) {
   record({kind:'recovery',slot,previousRun:saved?.workflowRunId,checkpoint:saved?.checkpoint?.id,replay})
   if (schedule.pendingSlot===undefined && !replay && Date.now()-start>=duration) {
     record({kind:'end'})
+    finalizeReport()
     process.exit(0)
   }
 } else record({kind:'start', interval, duration, model:model || 'scripted', tirion:Boolean(worker)})
@@ -114,14 +122,7 @@ for (;;) {
     record({kind:'audit', slot, agents, inputChanged, decision, fingerprint, writerVerified, workflowRunId, documented, scripts, unknown, locations,
       checkpoints:events.filter(e => e.kind === 'workflow.checkpointed').length,
       proposal:proposal?.status, session:proposal?.sessionId})
-    const report = ['# Morning handoff',new Date().toISOString(),
-      'Input versions observed: '+changed+' | Holds: '+held+' | Errors: '+errors,
-      documented.length + ' distinct npm scripts checked against ' + scripts.length + ' available.',
-      ...locations.map(x => '- README.md line '+x.line+' references missing script '+x.name),
-      unknown.length ? 'Check the intended npm script before merging any change.' : 'No missing documented script detected.',
-      'Triage: '+(decision || 'not requested'), 'Writer: '+(writerVerified ? model || 'scripted' : 'deterministic fallback'), 'Omega run: '+workflowRunId].join('\n\n')
-    writeFileSync(join(root,'report.tmp'),report)
-    renameSync(join(root,'report.tmp'),join(root,'MORNING_REPORT.md'))
+    finalizeReport()
   } catch(error) {
     errors++
     record({kind:'error', reason:error.name})
@@ -132,3 +133,4 @@ for (;;) {
   next=start+(Math.floor((now-start)/interval)+1)*interval
 }
 record({kind:'end'})
+finalizeReport()

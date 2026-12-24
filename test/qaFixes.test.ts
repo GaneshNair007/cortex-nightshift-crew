@@ -12,7 +12,7 @@ describe("QA defect regression checks (QA-BUG-001 through QA-BUG-007)", () => {
     expect(indexHtml).toContain(
       'href="https://github.com/GaneshNair007/cortex-nightshift-crew/actions" target="_blank" rel="noopener noreferrer"'
     );
-    expect(indexHtml).toContain('href="runs/night-1/report.html"');
+    expect(indexHtml).toContain('href="docs/morning/omega-shift-2/index.html"');
   });
 
   it("QA-BUG-002: index.html embeds and defaults to the 6.5h omega-shift-2 live shift (79 audits)", () => {

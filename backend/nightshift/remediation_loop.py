@@ -25,6 +25,7 @@ from backend.nightshift.issue_memory import (
     classify_issue_risk,
 )
 from backend.nightshift.tirion_worker import run_tirion_prompt
+from backend.nightshift.candidate_verification import verify_candidate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,6 +57,9 @@ def remediate_sonar_issue(
     dry_run: bool = False,
     ledger: Optional[IssueMemoryLedger] = None,
     max_attempts: int = 2,
+    authorize_publication: bool = False,
+    scan_receipt: Optional[Dict[str, str]] = None,
+    candidate_verifier: Callable[..., Dict[str, Any]] = verify_candidate,
 ) -> Dict[str, Any]:
     """Attempt a bounded, self-healing, risk-gated draft-PR fix for one SonarQube issue."""
     rule = str(issue.get("rule", "")).strip()
@@ -68,6 +72,23 @@ def remediate_sonar_issue(
 
     risk_info = classify_issue_risk(issue)
     record = ledger.register(issue) if ledger else None
+    if record and ledger and scan_receipt and record.candidate_revision:
+        # Reconcile pending candidates BEFORE deduplication. Never use a main gate
+        # to certify a PR, and never assume PR head equals a synthetic merge SHA.
+        proof = {"status": "unverified", "reason": "candidate_identity_mismatch"}
+        project = str(issue.get('project') or component.partition(':')[0])
+        repository = str(issue.get('repository') or '')
+        if (scan_receipt.get('revision') == record.candidate_revision
+                and scan_receipt.get('project') == project
+                and repository and scan_receipt.get('repository') == repository
+                and scan_receipt.get('branch') == record.branch
+                and not scan_receipt.get('pull_request')):
+            proof = candidate_verifier(project, record.candidate_revision,
+                ce_task_id=scan_receipt.get('ce_task_id', ''), branch=record.branch)
+        ledger.transition(record.id, IssueStatus.VERIFIED if proof.get('status') == 'verified' else IssueStatus.PR_CREATED,
+                          scan_evidence=proof)
+        return {"status": "candidate_review_ready" if proof.get('status') == 'verified' else "candidate_sonar_unverified",
+                "scan_evidence": proof, "pr_opened": False, "auto_merge": False}
     if record and ledger and not ledger.should_process(record.id):
         return {
             "status": "skipped_already_handled",
@@ -153,8 +174,8 @@ def remediate_sonar_issue(
     # 2. Self-healing loop: invoke Tirion, verify tests + secrets, feed exact failure back on retry
     last_failure_detail = ""
     last_failure_status = "rejected_tests_failed"
-    attempts_used = 0
-    for attempt in range(1, max(1, max_attempts) + 1):
+    attempts_used = record.attempts if record else 0
+    for attempt in range(attempts_used + 1, min(3, max(1, max_attempts)) + 1):
         attempts_used = attempt
         if record and ledger:
             ledger.transition(record.id, IssueStatus.FIXING, attempts=attempt, branch=branch)
@@ -269,6 +290,10 @@ def remediate_sonar_issue(
             "pr_opened": False,
         }
 
+    if not authorize_publication:
+        return {"status": "tests_passed_publication_requires_owner_authorization", "branch": branch,
+                "attempts": attempts_used, "pr_opened": False, "workspace": str(workspace)}
+
     commit_msg = f"fix(sonar): address {rule} in {component.split(':')[-1]}"
     add_rc, add_out = cmd_runner(["git", "add", "--", expected], workspace)
     if add_rc != 0:
@@ -283,6 +308,13 @@ def remediate_sonar_issue(
             "pr_opened": False,
         }
 
+    revision_rc, revision = cmd_runner(['git', 'rev-parse', 'HEAD'], workspace)
+    revision = revision.strip()
+    if revision_rc or not re.fullmatch(r'[a-fA-F0-9]{40}', revision):
+        return {'status':'blocked_candidate_revision_unknown', 'pr_opened':False}
+    if record and ledger:
+        ledger.transition(record.id, IssueStatus.TESTS_PASSED, candidate_revision=revision,
+                          scan_evidence={'status':'pending', 'reason':'candidate_scan_not_received'})
     p_rc, p_out = cmd_runner(["git", "push", "-u", "origin", branch], workspace)
     if p_rc != 0:
         return {"status": "error_push_failed", "branch": branch, "detail": p_out, "pr_opened": False}

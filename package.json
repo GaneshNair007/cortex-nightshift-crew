@@ -15,9 +15,13 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage && npm run coverage:runtime",
     "report:html": "node dist/cli.js",
+    "report:manga": "node nightshift/omega/src/manga.mjs",
+    "test:manga": "node --test nightshift/omega/test/manga.test.mjs",
+    "check:pr": "node scripts/check-pr.mjs",
+    "test:gate": "node --test scripts/required-gate.test.mjs",
     "verify:log": "node scripts/verify-log.mjs",
     "pull-the-plug": "node scripts/pull-the-plug.mjs",
-    "coverage:runtime": "node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/runtime.info --test-coverage-include=\"**/verify-shift.mjs\" --test-coverage-include=\"**/monitor.mjs\" --test-coverage-include=\"**/nightshift/omega/src/*.mjs\" verify-shift.test.mjs runtime.test.mjs nightshift/omega/test/sonar-review.test.mjs && node merge-coverage.mjs"
+    "coverage:runtime": "node -e \"import('node:fs').then(fs=>fs.mkdirSync('coverage',{recursive:true}))\" && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/runtime.info --test-coverage-include=\"**/verify-shift.mjs\" --test-coverage-include=\"**/monitor.mjs\" --test-coverage-include=\"**/nightshift/omega/src/*.mjs\" verify-shift.test.mjs runtime.test.mjs nightshift/omega/test/sonar-review.test.mjs nightshift/omega/test/manga.test.mjs && node merge-coverage.mjs"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.7.0",

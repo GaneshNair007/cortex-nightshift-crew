@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { claim } from './ledger.mjs';
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -85,15 +86,23 @@ function createRunner(dir: string, options: Options = {}) {
       name: "propose_docs", description: "Ask Tirion to propose a documentation update when drift is found.",
       inputSchema: { summary: "string" },
       execute: async ({ summary }: { summary: string }) => {
-        if (options.liveModel) {
-          const history = readFileSync(join(dir,"events.jsonl"),"utf8").trim().split("\n").map(row=>JSON.parse(row));
-          const decision = history.reverse().find(row=>row.kind==="triage.checked")?.decision;
-          if (!decision?.startsWith("REVIEW ")) return {status:"held", proposal:null};
-        }
         if (summary === "All documented scripts exist.") return { status: "skipped", proposal: null };
+        const history = readFileSync(join(dir,"events.jsonl"),"utf8").trim().split("\n").map(row=>JSON.parse(row));
+        const decision = [...history].reverse().find((row: any)=>row.kind==="triage.checked")?.decision;
+        if (!worker.prefixArgs?.length && !decision?.startsWith("REVIEW ")) {
+          event(dir, 'tirion.blocked', {reason:'No validated review triage; no edit authorized'});
+          return {status:'blocked',proposal:null};
+        }
+        const collected = history.find(row=>row.kind==='collect.completed');
+        const finding = history.find(row=>row.kind==='compare.completed');
         const outputDir = join(dir, "tirion-proposal");
         const reportPath = join(outputDir, "result.json");
         const intentPath = join(dir, "tirion-attempt.json");
+        const ledger = existsSync(reportPath) ? undefined : claim(resolve(dir,'..'), resolve(options.sourceDir ?? dir), collected.fingerprint, finding.unknown);
+        if (ledger && !ledger.owner) {
+          event(dir, 'tirion.blocked', {reason:ledger.receipt ? 'duplicate proposal' : 'ambiguous prior attempt requires human review', key:ledger.key});
+          return {status:'blocked',proposal:null};
+        }
         // Record the intent BEFORE starting a non-idempotent external worker.
         // If the process dies before it records the result, fail closed rather
         // than executing Tirion a second time with unknown prior side effects.
@@ -108,7 +117,8 @@ function createRunner(dir: string, options: Options = {}) {
             })();
         event(dir, "tirion.completed", { status: report.status, sessionId: report.sessionId });
         if (report.status !== "verified" || !existsSync(join(outputDir, "README.proposed.md"))) {
-          throw new Error(`Tirion proposal failed: ${report.status}`);
+          event(dir, 'tirion.blocked', {reason:report.status});
+          return {status:'blocked',proposal:null};
         }
         const source = options.sourceDir ?? dir;
         const original = readFileSync(join(source, "README.md"), "utf8");
@@ -117,6 +127,10 @@ function createRunner(dir: string, options: Options = {}) {
         if (!report.sessionId || !report.successfulTools || candidate === original || !scopedEdit(original, candidate, scripts)) {
           throw new Error("Stale or unverified proposal");
         }
+        const patchHash = createHash('sha256').update(readFileSync(join(outputDir,'README.patch'))).digest('hex');
+        const slotName = dir.split(/[\\/]/).at(-1) ?? '';
+        if (ledger && /^slot-\d+$/.test(slotName) && !ledger.complete({sessionId:report.sessionId,slot:slotName,patchHash})) throw new Error('Failed proposal receipt');
+        event(dir, 'tirion.receipt', {sourceDir:resolve(source),fingerprint:collected.fingerprint,patchHash,sessionId:report.sessionId,testHarness:Boolean(worker.prefixArgs?.length)});
         return { status: report.status, proposal: join(outputDir, "README.proposed.md") };
       }
     }));
