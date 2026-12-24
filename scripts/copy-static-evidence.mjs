@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +11,9 @@ const copies = [
   ["runs/night-1/MORNING_REPORT.md", "runs/night-1/MORNING_REPORT.md"],
   ["runs/omega-shift-2/MORNING_REPORT.md", "runs/omega-shift-2/MORNING_REPORT.md"],
   ["runs/omega-shift-2/shift.jsonl", "runs/omega-shift-2/shift.jsonl"],
+];
+const dirCopies = [
+  ["docs/morning/omega-shift-2", "docs/morning/omega-shift-2"],
 ];
 
 if (!existsSync(frontendDist)) {
@@ -28,5 +31,15 @@ for (const [srcRel, dstRel] of copies) {
   copyFileSync(src, dst);
   copied += 1;
 }
+for (const [srcRel, dstRel] of dirCopies) {
+  const src = resolve(repoRoot, srcRel);
+  const dst = resolve(frontendDist, dstRel);
+  if (!existsSync(src)) {
+    throw new Error(`Missing required static evidence directory: ${src}`);
+  }
+  mkdirSync(dirname(dst), { recursive: true });
+  cpSync(src, dst, { recursive: true });
+  copied += 1;
+}
 
-console.log(`Copied ${copied} static evidence files into ${frontendDist}`);
+console.log(`Copied ${copied} static evidence entries into ${frontendDist}`);

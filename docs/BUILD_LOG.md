@@ -13,6 +13,28 @@ Tracks every Tirion task card delegation, session reference, resulting commit SH
 
 ## Tirion Task Card Delegations
 
+*(Earlier task-card records are retained. This section records only the work evidenced in the current local checkout.)*
+
+## Upgrade branch provenance
+
+Tirion authored the local manga, shared report model, repair workflow changes and CI gate work in session `sess_4497d322d75cb519`. Codex took over dependency setup and final verification at the owner's request, normalized line endings in `nightshift/omega/package.json`, corrected a synthetic credential fixture that tripped the repository scanner, pruned already-ignored directories from the scanner walk, and confirmed that `git diff --check` and all six manga tests passed. The final publication checks were still in progress when this entry was recorded.
+
+## Local morning-edition implementation
+
+Added a reusable Omega summary model and deterministic-data manga renderer for `runs/omega-shift-2/shift.jsonl`. The report is generated into `docs/morning/omega-shift-2/` with SVG, offline viewer, JSON summary, handoff and source links. It is not worker replay. Dialogue is interpretive. Run counts distinguish repeat observations from suppressed actions and exclude separate recovery/gate telemetry.
+
+The strict archived verifier initially failed because loose `slot-1797786300000/events.jsonl` was absent. The checkout includes `runs/omega-shift-2/receipts.zip`; extracting it into temporary storage and running the unchanged `node verify-shift.mjs runs/archive --require-live` passed for 79 audits. A before/after hash comparison confirmed historical files were unchanged.
+
+Local scope includes an Omega Tirion authorization/ledger receipt path, candidate verification fail-closed path, and the `cortex-required-gate` exact project/revision workflow condition. PR analysis mapping remains unverified; no Sonar scan, PR, branch protection or remote check is claimed. Five architecture roles remain distinct from the two model-backed roles in the archive (classifier and reporter).
+
+`pytest backend/tests/ -q`: 86 passed. Omega `npm test`: 27 passed; Omega recovery: 4 passed; Sonar review: 2 passed; Omega coverage: 33 passed, 90.11% overall / 96.15% manga line coverage. Omega typecheck passed. Focused manga tests: 6 passed; gate unit test: 1 passed; QA link regression test: 6 passed. Strict archive verification passed from temporary extraction of `receipts.zip`. Whole-tree `git diff --check` exited 0 with `.env.example: Permission denied` on stderr; the explicit changed-path check passed. An initial root `check:pr` run was blocked: local pytest lacks pytest-cov; root frontend typecheck/build lack frontend dependencies, and the build's automatic frontend install could not reach registry.npmjs.org. Root coverage reported 45 passed, 3 failures because `frontend/dist` and compiled `dist/verify-log.js` do not exist; those artifacts require the unavailable frontend build. Browser verification and active branch rules are recorded below. Remote scan evidence is pending publication. Merged historical contributions include [PR #5](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/5) for the diff guard max-files tests, [PR #6](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/6) for Sonar edge-case tests, and [PR #14](https://github.com/GaneshNair007/cortex-nightshift-crew/pull/14) for the Tirion-assisted Omega handoff and deduplication ledger.
+
+## Final local verification for upgrade
+
+Codex ran `npm run check:pr` on Windows with Node 24.18.0 and Python 3.12.10 after installing the pinned frontend and Python dependencies. The command passed, including the build, 86 Python tests, 48 root JavaScript tests, 27 runtime tests, Omega tests and coverage, the dry run, manga regeneration, and the diff check. Both LCOV files resolved to local source files and included the manga renderer. In a separate Tirion run, root coverage passed and manga runtime line coverage was 96.15%. That Tirion run could not complete check:pr in its own environment. Codex subsequently installed the missing frontend and Python dependencies and ran the full check successfully. The Python wheel installation used the separately installed Windows colorama dependency.
+
+The offline viewer was inspected at 390 px and 1440 px, with no horizontal overflow. Chrome produced a one-page print preview. GitHub reported active pull-request and required-status-check rules on main. The existing required contexts are `verify-and-scan`, `scan`, and `SonarCloud Code Analysis`. The new `cortex-required-gate` remains pending an observed run and a separate owner change to the required contexts.
+
 *(Phase 1 begins after owner confirmation.)*
 
 | Date (IST) | Card | Tirion Session / Command | Commit SHA | Notes / What Tirion Got Wrong |

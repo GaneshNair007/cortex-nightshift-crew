@@ -51,6 +51,7 @@ def review_sonar_findings(
     ledger_path: Path,
     *,
     execute: bool = False,
+    authorize_publication: bool = False,
     remediator: Callable[..., Dict[str, Any]] = remediate_sonar_issue,
 ) -> Dict[str, Any]:
     """Conservative overnight bridge: only trusted, complete Sonar findings enter remediation.
@@ -73,7 +74,13 @@ def review_sonar_findings(
             continue
         finding = {**item, "repository": sonar.get("project_key", "")}
         # Deliberately opt-in: any dry-run leaves the ledger in its prior state.
-        result = remediator(finding, repo_root=target_repo, ledger=ledger if execute else None, dry_run=not execute)
+        result = remediator(
+            finding,
+            repo_root=target_repo,
+            ledger=ledger if execute else None,
+            dry_run=not execute,
+            authorize_publication=authorize_publication,
+        )
         outcomes.append(result)
     return {
         "status": "executed" if execute else "preview",

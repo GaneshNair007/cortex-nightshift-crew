@@ -8,9 +8,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from typing import Any, Callable
 
 import requests
+
+
+def _extract_scanner_revision(scanner_context: Any) -> str:
+    if not isinstance(scanner_context, str):
+        return ""
+    match = re.search(r"sonar\.scm\.revision=([0-9a-fA-F]{40})\b", scanner_context)
+    return match.group(1) if match else ""
 
 
 def verify_candidate(
@@ -21,12 +29,14 @@ def verify_candidate(
     host: str = "https://sonarcloud.io",
     token: str | None = None,
     branch: str | None = None,
+    pull_request: str | None = None,
     request: Callable[..., Any] = requests.get,
 ) -> dict[str, Any]:
     """Return verified only if CE task, analysis revision and gate ALL match.
 
-    The branch-scoped project-analyses endpoint is used. Pull-request scans
-    without a retrievable matching revision remain UNVERIFIED, not passed.
+    Uses project_analyses/search for branches and project_pull_requests/list
+    when pull_request is supplied. Any missing or mismatched revision fails
+    closed as UNVERIFIED.
     """
     if not project or not ce_task_id or len(revision) != 40 or not all(ch in "0123456789abcdefABCDEF" for ch in revision):
         raise ValueError("Project, CE task ID and full 40-character commit SHA are required")
@@ -42,6 +52,8 @@ def verify_candidate(
         "gate": None,
         "reason": None,
     }
+    if pull_request:
+        evidence["pull_request"] = str(pull_request)
 
     def get(path: str, params: dict[str, str]) -> dict[str, Any]:
         try:
@@ -55,7 +67,7 @@ def verify_candidate(
             raise RuntimeError(f"Sonar API unavailable for {path}: {type(exc).__name__}") from exc
 
     try:
-        task = get("/api/ce/task", {"id": ce_task_id}).get("task") or {}
+        task = get("/api/ce/task", {"id": ce_task_id, "additionalFields": "scannerContext"}).get("task") or {}
         if task.get("status") != "SUCCESS" or not task.get("analysisId"):
             evidence["reason"] = "compute_engine_not_successful"
             return evidence
@@ -65,28 +77,62 @@ def verify_candidate(
         analysis_id = str(task["analysisId"])
         evidence["analysis_id"] = analysis_id
 
-        # Project analysis listings expose the full Git revision. Do not accept
-        # the newest analysis or a passing gate without a matching commit.
-        found = False
-        for page in range(1, 6):
-            params = {"project": project, "p": str(page), "ps": "100"}
-            if branch:
-                params["branch"] = branch
-            results = get("/api/project_analyses/search", params).get("analyses") or []
-            if not isinstance(results, list):
-                raise ValueError("Malformed analyses list")
-            match = next((a for a in results if isinstance(a, dict) and a.get("key") == analysis_id), None)
-            if match:
-                if str(match.get("revision") or "").lower() != revision.lower():
+        if pull_request:
+            pr_key = str(pull_request)
+            if task.get("pullRequest") and str(task["pullRequest"]) != pr_key:
+                evidence["reason"] = "pull_request_mismatch"
+                return evidence
+            prs = get("/api/project_pull_requests/list", {"project": project}).get("pullRequests") or []
+            if not isinstance(prs, list):
+                raise ValueError("Malformed pull requests list")
+            pr_match = next((p for p in prs if isinstance(p, dict) and str(p.get("key") or "") == pr_key), None)
+            if not pr_match:
+                evidence["reason"] = "matching_pull_request_not_found"
+                return evidence
+            if branch and pr_match.get("branch") and str(pr_match["branch"]) != branch:
+                evidence["reason"] = "pull_request_branch_mismatch"
+                return evidence
+            pr_sha = str((pr_match.get("commit") or {}).get("sha") or "")
+            if pr_sha.lower() != revision.lower():
+                evidence["reason"] = "analysis_revision_mismatch"
+                return evidence
+            # Bind the revision directly to this CE task's analysis ID, never just the latest PR entry.
+            task_revision = _extract_scanner_revision(task.get("scannerContext"))
+            pr_analysis_id = str(pr_match.get("analysisId") or "")
+            if task_revision:
+                if task_revision.lower() != revision.lower():
                     evidence["reason"] = "analysis_revision_mismatch"
                     return evidence
-                found = True
-                break
-            if len(results) < 100:
-                break
-        if not found:
-            evidence["reason"] = "matching_analysis_not_found"
-            return evidence
+            elif pr_analysis_id:
+                if pr_analysis_id != analysis_id:
+                    evidence["reason"] = "analysis_id_mismatch"
+                    return evidence
+            else:
+                evidence["reason"] = "analysis_revision_binding_unavailable"
+                return evidence
+        else:
+            # Project analysis listings expose the full Git revision. Do not accept
+            # the newest analysis or a passing gate without a matching commit.
+            found = False
+            for page in range(1, 6):
+                params = {"project": project, "p": str(page), "ps": "100"}
+                if branch:
+                    params["branch"] = branch
+                results = get("/api/project_analyses/search", params).get("analyses") or []
+                if not isinstance(results, list):
+                    raise ValueError("Malformed analyses list")
+                match = next((a for a in results if isinstance(a, dict) and a.get("key") == analysis_id), None)
+                if match:
+                    if str(match.get("revision") or "").lower() != revision.lower():
+                        evidence["reason"] = "analysis_revision_mismatch"
+                        return evidence
+                    found = True
+                    break
+                if len(results) < 100:
+                    break
+            if not found:
+                evidence["reason"] = "matching_analysis_not_found"
+                return evidence
         status = (get("/api/qualitygates/project_status", {"analysisId": analysis_id})
                   .get("projectStatus") or {}).get("status")
         evidence["gate"] = status
@@ -107,8 +153,15 @@ def main() -> int:
     parser.add_argument("--revision", required=True)
     parser.add_argument("--ce-task-id", required=True)
     parser.add_argument("--branch")
+    parser.add_argument("--pull-request")
     args = parser.parse_args()
-    result = verify_candidate(args.project, args.revision, ce_task_id=args.ce_task_id, branch=args.branch)
+    result = verify_candidate(
+        args.project,
+        args.revision,
+        ce_task_id=args.ce_task_id,
+        branch=args.branch,
+        pull_request=args.pull_request,
+    )
     print(json.dumps(result, indent=2))
     return 0 if result["status"] == "verified" else 1
 

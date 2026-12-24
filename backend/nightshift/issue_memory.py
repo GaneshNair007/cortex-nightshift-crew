@@ -57,7 +57,13 @@ def issue_fingerprint(issue: Dict[str, Any]) -> str:
     # Native SonarQube identifiers survive changes in message text and line location.
     message = re.sub(r"\s+", " ", str(issue.get("message") or "").strip().lower())
     source = str(issue.get("source_fingerprint") or "").strip()
-    identity = ["sonar", project, sonar_key] if sonar_key else ["finding", project, rule, component, message, source]
+    # Keep pre-upgrade native Sonar IDs stable when no source fingerprint is provided;
+    # include non-empty source fingerprints so genuinely changed sources reopen.
+    identity = (
+        ["sonar", project, sonar_key, source]
+        if sonar_key and source
+        else (["sonar", project, sonar_key] if sonar_key else ["finding", project, rule, component, message, source])
+    )
     digest = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
     return f"NSI-{digest}"
 
@@ -112,6 +118,9 @@ class IssueRecord:
     policy_action: str
     status: str = IssueStatus.DISCOVERED.value
     attempts: int = 0
+    candidate_revision: str = ""
+    scan_evidence: Dict[str, Any] = field(default_factory=dict)
+    workspace: str = ""
     line: Optional[int] = None
     last_error: str = ""
     branch: str = ""
@@ -266,6 +275,9 @@ class IssueMemoryLedger:
         attempts: Optional[int] = None,
         last_error: Optional[str] = None,
         branch: Optional[str] = None,
+        candidate_revision: Optional[str] = None,
+        scan_evidence: Optional[Dict[str, Any]] = None,
+        workspace: Optional[str] = None,
     ) -> IssueRecord:
         with self._exclusive():
             self.load()
@@ -278,6 +290,12 @@ class IssueMemoryLedger:
                 rec.last_error = last_error[:1000]
             if branch is not None:
                 rec.branch = branch
+            if candidate_revision is not None:
+                rec.candidate_revision = candidate_revision
+            if scan_evidence is not None:
+                rec.scan_evidence = scan_evidence
+            if workspace is not None:
+                rec.workspace = workspace
             rec.updated_at = datetime.now(timezone.utc).isoformat()
             rec.history.append({"at": rec.updated_at, "from": previous, "to": rec.status})
             self._save_unlocked()

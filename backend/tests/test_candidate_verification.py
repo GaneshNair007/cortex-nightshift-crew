@@ -115,3 +115,75 @@ def test_cli_main_returns_exit_codes(monkeypatch, capsys):
 
     monkeypatch.setattr(cv, "verify_candidate", lambda *a, **kw: {"status": "unverified"})
     assert cv.main() == 1
+
+
+def _pr_request(*, pr_key="22", task_pr="22", branch="upgrade", sha=SHA, gate="OK", prs=None, scanner_context=f"  - sonar.scm.revision={SHA}", pr_analysis_id=None):
+    def req(url, **kwargs):
+        if url.endswith("/api/ce/task"):
+            task = {"status": "SUCCESS", "componentKey": "org_repo", "analysisId": "AN-PR-1"}
+            if task_pr is not None:
+                task["pullRequest"] = task_pr
+            if scanner_context is not None:
+                task["scannerContext"] = scanner_context
+            return Response({"task": task})
+        if url.endswith("/api/project_pull_requests/list"):
+            entry = {"key": pr_key, "branch": branch, "commit": {"sha": sha}}
+            if pr_analysis_id is not None:
+                entry["analysisId"] = pr_analysis_id
+            payload = prs if prs is not None else [entry]
+            return Response({"pullRequests": payload})
+        if url.endswith("/api/qualitygates/project_status"):
+            return Response({"projectStatus": {"status": gate}})
+        raise AssertionError(url)
+    return req
+
+
+def test_pull_request_exact_revision_verified():
+    r = verify_candidate("org_repo", SHA, ce_task_id="CE-PR-1", branch="upgrade", pull_request="22", request=_pr_request())
+    assert r["status"] == "verified"
+    assert r["pull_request"] == "22"
+    assert r["analysis_id"] == "AN-PR-1"
+
+    r_by_aid = verify_candidate(
+        "org_repo", SHA, ce_task_id="CE-PR-2", branch="upgrade", pull_request="22",
+        request=_pr_request(scanner_context=None, pr_analysis_id="AN-PR-1"),
+    )
+    assert r_by_aid["status"] == "verified"
+
+
+def test_pull_request_failures_fail_closed():
+    r_mismatch = verify_candidate("org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22", request=_pr_request(sha="b" * 40))
+    assert r_mismatch["status"] == "unverified" and r_mismatch["reason"] == "analysis_revision_mismatch"
+
+    r_sc_mismatch = verify_candidate(
+        "org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22",
+        request=_pr_request(scanner_context=f"sonar.scm.revision={'b' * 40}"),
+    )
+    assert r_sc_mismatch["status"] == "unverified" and r_sc_mismatch["reason"] == "analysis_revision_mismatch"
+
+    r_aid_mismatch = verify_candidate(
+        "org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22",
+        request=_pr_request(scanner_context=None, pr_analysis_id="AN-OTHER"),
+    )
+    assert r_aid_mismatch["status"] == "unverified" and r_aid_mismatch["reason"] == "analysis_id_mismatch"
+
+    r_unbound = verify_candidate(
+        "org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22",
+        request=_pr_request(scanner_context=None, pr_analysis_id=None),
+    )
+    assert r_unbound["status"] == "unverified" and r_unbound["reason"] == "analysis_revision_binding_unavailable"
+
+    r_task_pr = verify_candidate("org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22", request=_pr_request(task_pr="99"))
+    assert r_task_pr["status"] == "unverified" and r_task_pr["reason"] == "pull_request_mismatch"
+
+    r_branch = verify_candidate("org_repo", SHA, ce_task_id="CE-1", branch="other", pull_request="22", request=_pr_request(branch="upgrade"))
+    assert r_branch["status"] == "unverified" and r_branch["reason"] == "pull_request_branch_mismatch"
+
+    r_missing = verify_candidate("org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22", request=_pr_request(prs=[]))
+    assert r_missing["status"] == "unverified" and r_missing["reason"] == "matching_pull_request_not_found"
+
+    r_bad_list = verify_candidate("org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22", request=_pr_request(prs="bad"))
+    assert r_bad_list["status"] == "unverified" and r_bad_list["reason"].startswith("verification_unavailable:")
+
+    r_gate = verify_candidate("org_repo", SHA, ce_task_id="CE-1", branch="upgrade", pull_request="22", request=_pr_request(gate="ERROR"))
+    assert r_gate["status"] == "unverified" and r_gate["reason"] == "quality_gate_not_passed"

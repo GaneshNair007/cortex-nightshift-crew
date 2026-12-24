@@ -15,7 +15,7 @@ An autonomous, checkpoint-aware engineering crew that investigates repository pr
 [![Tirion](https://img.shields.io/badge/Sonar-Tirion-C7A8FF?style=for-the-badge&labelColor=10182C)](backend/nightshift/tirion_worker.py)
 [![License](https://img.shields.io/badge/License-MIT-F5C77B?style=for-the-badge&labelColor=10182C)](LICENSE)
 
-**[▶ Explore the Shift Desk](index.html)** · **[☀ Read a real morning report](runs/omega-shift-2/MORNING_REPORT.md)** · **[⚡ Try the recovery test](#-pull-the-plug)** · **[🧾 Inspect the evidence](#-receipts-not-hype)**
+**[▶ Explore the Shift Desk](index.html)** · **[☀ Read a real morning report](docs/morning/omega-shift-2/MORNING_REPORT.md)** · **[⚡ Try the recovery test](#-pull-the-plug)** · **[🧾 Inspect the evidence](#-receipts-not-hype)**
 
 <sub>Built for the [WeMakeDevs Night Shift Hackathon](https://www.wemakedevs.org/hackathons/nightshift) · December 17–23, 2026</sub>
 
@@ -73,6 +73,10 @@ An autonomous, checkpoint-aware engineering crew that investigates repository pr
 **Reality check:** the full five-role chain is represented across the architecture and code paths; the recorded documentation shift specifically shows live **classifier and reporter** Omega agents, not five agents independently remediating code all night.
 
 </details>
+
+## ☀️ Archived manga edition
+
+[Read the four-panel CORTEX • NIGHT SHIFT edition](docs/morning/omega-shift-2/MORNING_REPORT.md) · [Open the offline viewer](docs/morning/omega-shift-2/index.html)
 
 ## ⚡ How the night shift works
 
@@ -179,7 +183,7 @@ Instead of a wall of agent chatter, CORTEX aims to answer four questions:
 | 🛑 | **What was refused?** | Holds, failures and actions awaiting approval |
 | ↻ | **What survived a crash?** | Resumed checkpoint and preserved work |
 
-**[Read the archived morning handover](runs/omega-shift-2/MORNING_REPORT.md)** · **[Explore the Shift Desk viewer](index.html)** · **[See the HTML report](runs/night-1/report.html)**
+**[Read the archived morning handover](docs/morning/omega-shift-2/MORNING_REPORT.md)** · **[Explore the Shift Desk viewer](index.html)** · **[See the HTML report](runs/night-1/report.html)**
 
 > [!NOTE]
 > The Shift Desk is an evidence viewer, not proof of a connected live remediation console. Some demos use recorded or fixture data and are labelled accordingly.
@@ -345,10 +349,10 @@ The most important unfinished proof is **one actual end-to-end issue** flowing f
 
 ### ☀️ The best morning starts the night before.
 
-**The point isn't to make AI look busy for six hours.**  
+**The point isn't to make AI look busy for six hours.**
 **It's to make the next engineer's morning measurably better.**
 
-[**Read the morning report**](runs/omega-shift-2/MORNING_REPORT.md) · [**Examine the recovery work**](https://github.com/GaneshNair007/cortex-nightshift-crew/tree/feat/cortex-nightshift-reliability-transfer) · [**Explore the source**](nightshift/omega/src/)
+[**Read the morning report**](docs/morning/omega-shift-2/MORNING_REPORT.md) · [**Examine the recovery work**](https://github.com/GaneshNair007/cortex-nightshift-crew/tree/feat/cortex-nightshift-reliability-transfer) · [**Explore the source**](nightshift/omega/src/)
 
 <sub>Made for WeMakeDevs Night Shift · MIT licensed · No invented agents, no fictional fixes, no fake green checks.</sub>
 
