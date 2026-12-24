@@ -84,3 +84,13 @@ def test_new_source_fingerprint_generates_new_issue(tmp_path):
     assert first.id != second.id
     assert ledger.should_process(second.id)
     assert len(IssueMemoryLedger(path).records) == 2
+
+
+def test_native_sonar_key_preserved_without_source_fingerprint(tmp_path):
+    import hashlib
+    import json
+    base_id = "NSI-" + hashlib.sha256(json.dumps(["sonar", "org/repo", "AZ-99"]).encode("utf-8")).hexdigest()[:12]
+    assert issue_fingerprint({"repository": "org/repo", "key": "AZ-99", "rule": "s1"}) == base_id
+    assert issue_fingerprint({"repository": "org/repo", "key": "AZ-99", "rule": "s1", "source_fingerprint": ""}) == base_id
+    changed_id = issue_fingerprint({"repository": "org/repo", "key": "AZ-99", "rule": "s1", "source_fingerprint": "v2"})
+    assert changed_id != base_id

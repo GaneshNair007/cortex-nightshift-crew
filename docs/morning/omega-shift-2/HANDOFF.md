@@ -97,6 +97,7 @@ Rendered: 2026-12-23T23:12:51.715Z
 | Script | Line |
 | --- | --- |
 | lint:console | 54 |
+
 - README.md line 54 references missing script lint:console
 
 _Human review required before applying or merging any proposed fix._

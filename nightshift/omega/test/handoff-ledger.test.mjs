@@ -40,6 +40,11 @@ describe('handoff (Tirion-assisted morning report)', () => {
     assert.match(md, /Distinct verified proposals \(not auto-applied\): 1/);
     assert.match(md, /Holds: 1 \| Errors: 1 \| Recoveries: 1/);
     assert.match(md, /\| lint:console \| 54 \|/);
+    const mdMulti = handoff([
+      { kind: 'start', at: '2026-12-20T17:09:35Z', model: 'ollama:llama3.1:latest', tirion: false },
+      { kind: 'audit', at: '2026-12-20T17:09:36Z', fingerprint: 'fp1', agents: [], unknown: ['a', 'b'], locations: [{ name: 'a', line: 10 }, { name: 'b', line: 20 }] },
+    ]);
+    assert.match(mdMulti, /\| a \| 10 \|\n\| b \| 20 \|\n\n- README\.md line 10 references missing script a\n- README\.md line 20 references missing script b/);
   });
 
   it('rejects malformed input without a start row', () => {

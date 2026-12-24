@@ -105,6 +105,9 @@ export function handoff(rows) {
     lines.push('', '## Script Locations', '| Script | Line |', '| --- | --- |');
     for (const { name, line } of s.locations) {
       lines.push(`| ${esc(name)} | ${line} |`);
+    }
+    lines.push('');
+    for (const { name, line } of s.locations) {
       lines.push(`- README.md line ${line} references missing script ${esc(name)}`);
     }
   }

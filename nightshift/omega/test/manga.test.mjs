@@ -44,5 +44,22 @@ test('stable edition, exclusive claim, interrupted write preserves published rev
  for(const [name,body] of Object.entries(first))assert.equal(readFileSync(join(out,name),'utf8'),body);
  mkdirSync(out+'.lock');assert.throws(()=>render(input,out));rmSync(out+'.lock',{recursive:true});
  assert.throws(()=>render(input,'runs/omega-shift-2'));assert.throws(()=>render(input,dir));
+ // Reject ancestor directory containing input, and reject repo archive regardless of cwd
+ const nested=join(dir,'evidence','shift.jsonl');mkdirSync(join(dir,'evidence'),{recursive:true});writeFileSync(nested,raw);
+ assert.throws(()=>render(nested,dir),/archived evidence/);
+ const prevCwd=process.cwd();
+ try {
+   process.chdir(join(prevCwd,'nightshift','omega'));
+   assert.throws(()=>render(nested,'../../runs/omega-shift-2/receipts.zip'),/archived evidence/);
+ } finally { process.chdir(prevCwd); }
+ // Scoped responsive SVG CSS rule and unavailable links for absent sibling artifacts
+ const html=readFileSync(join(out,'index.html'),'utf8');
+ assert.match(html,/\.page>svg\{width:100%;height:auto\}/);
+ assert.doesNotMatch(html,/(?:^|[},])svg\{width:100%/);
+ assert.match(html,/Original handoff \(unavailable\)/);
+ assert.match(html,/Audit receipts \(unavailable\)/);
+ const md=readFileSync(join(out,'MORNING_REPORT.md'),'utf8');
+ assert.match(md,/Original handoff \(unavailable\)/);
+ assert.match(md,/Audit receipts \(unavailable\)/);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });

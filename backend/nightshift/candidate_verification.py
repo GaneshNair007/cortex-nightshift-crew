@@ -8,9 +8,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from typing import Any, Callable
 
 import requests
+
+
+def _extract_scanner_revision(scanner_context: Any) -> str:
+    if not isinstance(scanner_context, str):
+        return ""
+    match = re.search(r"sonar\.scm\.revision=([0-9a-fA-F]{40})\b", scanner_context)
+    return match.group(1) if match else ""
 
 
 def verify_candidate(
@@ -59,7 +67,7 @@ def verify_candidate(
             raise RuntimeError(f"Sonar API unavailable for {path}: {type(exc).__name__}") from exc
 
     try:
-        task = get("/api/ce/task", {"id": ce_task_id}).get("task") or {}
+        task = get("/api/ce/task", {"id": ce_task_id, "additionalFields": "scannerContext"}).get("task") or {}
         if task.get("status") != "SUCCESS" or not task.get("analysisId"):
             evidence["reason"] = "compute_engine_not_successful"
             return evidence
@@ -87,6 +95,20 @@ def verify_candidate(
             pr_sha = str((pr_match.get("commit") or {}).get("sha") or "")
             if pr_sha.lower() != revision.lower():
                 evidence["reason"] = "analysis_revision_mismatch"
+                return evidence
+            # Bind the revision directly to this CE task's analysis ID, never just the latest PR entry.
+            task_revision = _extract_scanner_revision(task.get("scannerContext"))
+            pr_analysis_id = str(pr_match.get("analysisId") or "")
+            if task_revision:
+                if task_revision.lower() != revision.lower():
+                    evidence["reason"] = "analysis_revision_mismatch"
+                    return evidence
+            elif pr_analysis_id:
+                if pr_analysis_id != analysis_id:
+                    evidence["reason"] = "analysis_id_mismatch"
+                    return evidence
+            else:
+                evidence["reason"] = "analysis_revision_binding_unavailable"
                 return evidence
         else:
             # Project analysis listings expose the full Git revision. Do not accept

@@ -36,7 +36,7 @@ function render(rows,title,slug="snapshot"){
  put("model","Writer "+first.model+" · Tirion "+(first.tirion?"enabled":"off"))
  put("focus",latest.unknown.length?latest.unknown.map(x=>"npm run "+x).join(", "):"No missing scripts")
  const isCloud=title.startsWith("CLOUD")||title.startsWith("LIVE")
- put("action",latest.unknown.length?"README.md "+latest.locations.map(l=>"L"+l.line).join(", ")+". Does npm run lint cover the intended console checks? If yes, update the documentation; otherwise restore the dedicated script and test it.":"All detected commands have a matching package script; this alone does not verify a repair.")
+ put("action",latest.unknown.length?(latest.unknown.length===1&&latest.unknown[0]==="lint:console"&&latest.locations.some(l=>l.line===54)?"README.md "+latest.locations.map(l=>"L"+l.line).join(", ")+". Does npm run lint cover the intended console checks? If yes, update the documentation; otherwise restore the dedicated script and test it.":"README.md "+latest.locations.map(l=>"L"+l.line).join(", ")+". Check package.json for the intended replacement for "+latest.unknown.map(x=>"npm run "+x).join(", ")+" before editing the documentation."):"All detected commands have a matching package script; this alone does not verify a repair.")
  put("scripts",latest.scripts.join(" · "))
  $("log").replaceChildren();$("wave").replaceChildren()
  const visibleRows=rows.filter(r=>["error","audit"].includes(r.kind)).slice(-100)
