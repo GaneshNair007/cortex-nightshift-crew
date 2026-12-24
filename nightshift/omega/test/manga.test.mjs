@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseRows, render, comic, storyboard, escape } from '../src/manga.mjs';
 import { summarize } from '../src/handoff.mjs';
 const rows=[{kind:'start',at:'2026-12-20T17:09:35Z',tirion:false},{kind:'audit',at:'2026-12-20T18:09:35Z',fingerprint:'one',unknown:['lint:console'],locations:[{name:'lint:console',line:54}],scripts:['lint'],documented:['lint:console'],agents:[{run:'r1',status:'succeeded'},{run:'r1',status:'succeeded'}],checkpoints:9,workflowRunId:'w1'},{kind:'end',at:'2026-12-20T23:39:35Z'}];
@@ -43,13 +44,18 @@ test('stable edition, exclusive claim, interrupted write preserves published rev
  assert.throws(()=>render(input,out,{beforePublish(){throw Error('interrupted');}}),/interrupted/);
  for(const [name,body] of Object.entries(first))assert.equal(readFileSync(join(out,name),'utf8'),body);
  mkdirSync(out+'.lock');assert.throws(()=>render(input,out));rmSync(out+'.lock',{recursive:true});
- assert.throws(()=>render(input,'runs/omega-shift-2'));assert.throws(()=>render(input,dir));
+ const repoRoot=resolve(fileURLToPath(new URL('../../..',import.meta.url)));
+ const repoArchive=join(repoRoot,'runs','omega-shift-2');
+ assert.throws(()=>render(input,repoArchive),/archived evidence/);
+ assert.throws(()=>render(input,dir),/archived evidence/);
  // Reject ancestor directory containing input, and reject repo archive regardless of cwd
  const nested=join(dir,'evidence','shift.jsonl');mkdirSync(join(dir,'evidence'),{recursive:true});writeFileSync(nested,raw);
  assert.throws(()=>render(nested,dir),/archived evidence/);
  const prevCwd=process.cwd();
  try {
-   process.chdir(join(prevCwd,'nightshift','omega'));
+   process.chdir(repoRoot);
+   assert.throws(()=>render(nested,'runs/omega-shift-2'),/archived evidence/);
+   process.chdir(join(repoRoot,'nightshift','omega'));
    assert.throws(()=>render(nested,'../../runs/omega-shift-2/receipts.zip'),/archived evidence/);
  } finally { process.chdir(prevCwd); }
  // Scoped responsive SVG CSS rule and unavailable links for absent sibling artifacts
