@@ -74,7 +74,7 @@ export function summarize(rows) {
     workflowRunIds: [...workflowRuns], checkpoints, versions: versions.size,
     issues: missingScripts.size, findings: seenFindings.size, repeats,
     verifiedProposals: verifiedSessions.size, holds, errors, recoveries, latestDecision,
-    missingScripts: [...missingScripts].sort(), locations: [...scriptLocations.values()],
+    missingScripts: [...missingScripts].sort((a, b) => a.localeCompare(b)), locations: [...scriptLocations.values()],
     documented: lastAudit?.documented ?? null, scripts: lastAudit?.scripts ?? null,
   };
 }

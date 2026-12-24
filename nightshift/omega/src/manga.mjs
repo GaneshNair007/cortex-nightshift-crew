@@ -76,8 +76,9 @@ export function render(input, output, options={}) {
   const summary={...s,sourceRevision,renderedAt,source:relative(out,input).split(sep).join('/')};
   const { title,panels,decision }=storyboard(s);
   const art=comic(s,sourceRevision), sourceLink=summary.source.split('/').map(encodeURIComponent).join('/');
-  const original=sourceLink.replace(/[^/]+$/,'MORNING_REPORT.md');
-  const receipts=sourceLink.replace(/[^/]+$/,'receipts.zip');
+  const baseDir = sourceLink.slice(0, sourceLink.lastIndexOf('/') + 1);
+  const original = `${baseDir}MORNING_REPORT.md`;
+  const receipts = `${baseDir}receipts.zip`;
   const transcript=panels.map((p,i)=>`${i+1}. ${p.map(escape).join(' — ')}`).join('\n\n');
   const duration=s.durationMs===null?'unknown':`${Math.floor(s.durationMs/3600000)}h ${Math.floor(s.durationMs%3600000/60000)}m ${Math.floor(s.durationMs%60000/1000)}s`;
   const evidence=`Shift duration: ${duration} (${s.durationMs===null?'unknown':(s.durationMs/3600000).toFixed(2)+' hours'}). ${s.audits} audits; ${s.successfulAgents} distinct successful agent run IDs; ${s.workflows} distinct workflows; ${s.checkpoints} checkpoint events; ${s.versions} input version(s); ${s.issues} distinct issues; ${s.repeats} repeated observations (not suppressed actions); ${s.errors} recorded errors. Documented scripts: ${s.documented?.length ?? 'unknown'}; available: ${s.scripts?.length ?? 'unknown'}. Tirion: ${s.tirion===false?'disabled':s.tirion===true?'enabled':'unknown'}. Verified proposals: ${s.verifiedProposals}. No PR recorded in source log; external PR telemetry unavailable.`;
