@@ -107,7 +107,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pinned verification dependencies
-        run: python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
       - name: Verify exact scanner receipt
         id: receipt
         env:
